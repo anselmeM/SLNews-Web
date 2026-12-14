@@ -45,8 +45,9 @@ SLNewsAPIScapper). The migration architecture is in the app's internal
   `salonedaily://`, `https://salonedaily.sl`, `https://www.salonedaily.sl`,
   `https://sl-news.vercel.app`, plus optional comma-separated
   `BETTER_AUTH_TRUSTED_ORIGINS`.
-- Old Clerk env entries are kept only as a rollback window; see “Retiring
-  Clerk” below.
+- Clerk env entries and GitHub secrets were removed on 2026-12-14 after the
+  Better Auth production checks passed. The old Clerk dashboard project/keys
+  still need deactivation by the owner; never re-enable them as a rollback.
 
 ## Abuse controls and launch posture
 
@@ -75,6 +76,9 @@ SLNewsAPIScapper). The migration architecture is in the app's internal
   at the scraper for at most 5 minutes. To tighten further, shorten
   `expirationTime` in `src/lib/auth.ts` (and update the app cache behaviour) or
   add a scraper-side revocation/introspection check.
+- The post-deploy check on 2026-12-14 decoded a fresh production JWT and
+  confirmed `exp - iat = 300` seconds (the previous 15-minute value was replaced
+  by the hardening PR).
 - Better Auth/JWT signing keys live in `BetterAuthJwks`. Do not delete them
   while tokens are live; JWKS is public at `/api/auth/jwks`.
 
@@ -112,10 +116,11 @@ SLNewsAPIScapper). The migration architecture is in the app's internal
   Clerk deployment. Once any real reader account exists, rolling back to Clerk
   would split identities and break deletion guarantees. The additive
   `BetterAuth*` tables are safe to leave in place.
-- Keep the old Clerk Vercel env entries only during the initial observation
-  window. After that, remove `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_*` and the
-  old Clerk project/keys from the launch path. They are no longer read by the
-  application.
+- Clerk's Vercel env entries (`CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_*`) and the
+  GitHub `CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` secrets were removed on
+  2026-12-14 after the production smoke passed. The old Clerk dashboard
+  project/keys are no longer used and should be deactivated when the owner has
+  dashboard access; they are not a rollback path.
 - The web build must have `BETTER_AUTH_URL` (or the deliberate preview
   fallback) and `BETTER_AUTH_SECRET`; a build failure from a missing secret is
   expected fail-closed behaviour, not a reason to commit a default secret.
