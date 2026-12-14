@@ -17,7 +17,7 @@ explicit so new endpoints do not land on the wrong host.
 | Mobile BFF (ads, push, sync) | `SLNEWS_WEB_URL` | `https://sl-news.vercel.app` |
 | Sync/digest | `SLNEWS_SYNC_URL` | `https://sl-news.vercel.app` |
 
-The app attaches a Clerk JWT only to allow-listed hosts (`authTokenHosts`).
+The app attaches a Better Auth JWT only to allow-listed hosts (`authTokenHosts`).
 Never send a session token to the scraper host unless that host is also in the
 allow-list.
 
@@ -26,7 +26,7 @@ allow-list.
 | Endpoint class | Auth |
 |---|---|
 | Public ad delivery, event posting | Public; events require a signed, short-lived token (legacy app builds may post without one during rollout) |
-| Sync, account, digest preferences, push registration | Clerk session JWT |
+| Sync, account, digest preferences, push registration | Better Auth JWT |
 | Admin create/edit/stop/report | `x-admin-key` header or the web admin session cookie |
 | Scraper content API | Session JWT and/or optional static API key |
 
@@ -49,7 +49,7 @@ allow-list.
 ## Ownership rules
 
 - Put content ingestion/reprocessing on the scraper.
-- Put anything that needs Clerk identity, the Neon app database or the admin
+- Put anything that needs Better Auth identity, the Neon app database or the admin
   console on the web BFF.
 - Do not add a mobile endpoint to the scraper just because it already has an
   Express router; check the ownership table first.

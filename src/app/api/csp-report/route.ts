@@ -37,10 +37,10 @@ function firstReport(body: unknown): CspReport | null {
  *
  * The policy is verified by the e2e suite in a real browser, but a report
  * endpoint is what covers the flows that cannot be reproduced there — a signed-in
- * Clerk session, an ad slot with a live publisher id, an embedded clip on a
- * reader's device. Reports are logged as diagnostics and never stored, and the
- * endpoint is best-effort rate limited (in memory, so no IP address is persisted
- * to protect an endpoint whose whole point is not identifying anyone).
+ * account, an ad slot with a live publisher id, an embedded clip on a reader's
+ * device. Reports are logged as diagnostics and never stored, and the endpoint
+ * is best-effort rate limited (in memory, so no IP address is persisted to
+ * protect an endpoint whose whole point is not identifying anyone).
  */
 /**
  * Reads at most [MAX_BODY_BYTES] from the request stream.

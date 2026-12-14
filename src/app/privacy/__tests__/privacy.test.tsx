@@ -21,7 +21,9 @@ describe("PrivacyPolicyPage Component", () => {
     expect(
       screen.getByText(/3\. What the website collects \(web only\)/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/4\. Third-party services/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/4\. Service providers and infrastructure/i)
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/5\. Advertising and sponsored content/i)
     ).toBeInTheDocument();

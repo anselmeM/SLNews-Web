@@ -1,5 +1,5 @@
-import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/error-reporting";
 import { checkDbRateLimit, getClientIp } from "@/lib/rate-limiter";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     }
 
     const session = await auth();
-    const userId = session?.userId ?? null;
+    const userId = session?.user.id ?? null;
 
     const body = await request.json();
     const { endpoint, keys } = body;

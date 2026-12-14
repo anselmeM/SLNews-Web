@@ -104,8 +104,6 @@ const BEARER = { authorization: "Bearer probe.jwt.token" };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  process.env.CLERK_SECRET_KEY = "sk_test_secret";
-  delete process.env.CLERK_AUTHORIZED_PARTIES;
 
   clientIp.mockReturnValue("203.0.113.7");
   rateLimit.mockResolvedValue({ allowed: true, remaining: 59, retryAfter: 0 });
@@ -187,7 +185,7 @@ describe("POST /api/mobile/v1/sync — caller identity", () => {
     expect(sqlCalls()[0]?.values).toContain(USER_ID);
   });
 
-  it("uses the Postgres id even when it differs from the Clerk id", async () => {
+  it("uses the Postgres id even when it differs from the Better Auth id", async () => {
     // An Auth.js-era row keeps its cuid; sync rows must hang off that id.
     resolveUser.mockResolvedValue({
       id: "cuid_authjs",

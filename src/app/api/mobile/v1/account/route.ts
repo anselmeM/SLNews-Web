@@ -10,16 +10,14 @@
  *   200 `{ ok: true, deleted: true }`
  *   401 without a session token
  *   429 above 5 deletions a minute per reader+IP
- *   502 when Clerk refused to delete the sign-in (our rows are already gone; retry)
- *   503 when the server has no Clerk secret (deletion cannot be honoured here)
- *
- * Order matters: our rows go first so a Clerk failure leaves a usable account the
- * reader can retry from, rather than an identity that can never be deleted again.
+ * Everything lives in our own Postgres with Better Auth: the app rows, the app
+ * User row and the BetterAuthUser row are deleted in one transaction. Deleting
+ * the auth user cascades its BetterAuth sessions and credential accounts, so
+ * the old session/JWT can no longer authenticate.
  */
 import { createHash } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { noStoreJson as json } from "@/lib/api/responses";
-import { deleteClerkUser } from "@/lib/clerk-backend";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/error-reporting";
 import { resolveMobileUser } from "@/lib/mobile-sync/resolve-mobile-user";
@@ -52,10 +50,12 @@ function rateLimitKey(userId: string, request: Request): string {
 
 export async function DELETE(request: Request): Promise<NextResponse> {
   let userId: string;
+  let authUserId: string;
   try {
     const user = await resolveMobileUser(request.headers);
     if (!user) return json({ error: "Unauthorized" }, 401);
     userId = user.id;
+    authUserId = user.authUserId ?? user.id;
   } catch (error) {
     // "We cannot establish who this is" is a 401, not a 500.
     reportError(error, { where: `${WHERE} (auth)` });
@@ -82,6 +82,7 @@ export async function DELETE(request: Request): Promise<NextResponse> {
       db.mobileFollow.deleteMany({ where: { userId } }),
       db.mobileDevice.deleteMany({ where: { userId } }),
       db.user.deleteMany({ where: { id: userId } }),
+      db.betterAuthUser.deleteMany({ where: { id: authUserId } }),
     ]);
   } catch (error) {
     reportError(error, { where: `${WHERE} (rows)` });
@@ -91,32 +92,6 @@ export async function DELETE(request: Request): Promise<NextResponse> {
           "Could not delete your data right now. Please try again or contact support.",
       },
       500
-    );
-  }
-
-  const clerk = await deleteClerkUser(userId);
-  if (clerk === "unconfigured") {
-    reportError(new Error("CLERK_SECRET_KEY is not configured"), {
-      where: `${WHERE} (clerk unconfigured)`,
-    });
-    return json(
-      {
-        error:
-          "Your SLNews data was deleted, but sign-in removal is unavailable. Contact privacy@slnews.sl.",
-      },
-      503
-    );
-  }
-  if (clerk === "failed") {
-    reportError(new Error("Clerk user deletion failed"), {
-      where: `${WHERE} (clerk)`,
-    });
-    return json(
-      {
-        error:
-          "Your SLNews data was deleted, but the sign-in could not be removed. Please retry or contact privacy@slnews.sl.",
-      },
-      502
     );
   }
 
