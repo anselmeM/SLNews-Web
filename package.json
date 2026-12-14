@@ -86,6 +86,7 @@
     "@vercel/cli-config": "^0.4.0",
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.1"
-    }
+    },
+    "effect": "^3.22.1"
   }
 }
