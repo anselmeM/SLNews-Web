@@ -58,6 +58,18 @@ export const auth = createBetterAuth({
     minPasswordLength: 8,
     autoSignIn: true,
   },
+  // Explicit baseline on top of Better Auth's production defaults. The
+  // sign-in/sign-up buckets are intentionally tighter; storage remains the
+  // per-instance memory store (see docs/AUTH-OPERATIONS.md for the residual).
+  rateLimit: {
+    enabled: process.env.NODE_ENV === "production",
+    window: 10,
+    max: 100,
+    customRules: {
+      "/sign-in/*": { window: 10, max: 3 },
+      "/sign-up/*": { window: 10, max: 3 },
+    },
+  },
   user: { modelName: "BetterAuthUser" },
   session: { modelName: "BetterAuthSession" },
   account: { modelName: "BetterAuthAccount" },
@@ -68,7 +80,9 @@ export const auth = createBetterAuth({
       jwt: {
         issuer: jwtIssuer,
         audience: jwtAudience,
-        expirationTime: "15m",
+        // The scraper verifies this without a database lookup. Keep the
+        // post-deletion tail short; the app refreshes from its bearer session.
+        expirationTime: "5m",
       },
       schema: {
         jwks: { modelName: "BetterAuthJwks" },

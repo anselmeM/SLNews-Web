@@ -14,6 +14,11 @@ Production schema history is tracked with Prisma migrations in
   `SponsorshipEvent.installIdHash` (HMAC of the app's anonymous install id) plus
   the `(sponsorshipId, installIdHash)` index used by reach reporting. No data is
   rewritten and nothing is dropped.
+- `20261214194500_add_better_auth` adds the five `BetterAuth*` identity tables
+  (user, session, account, verification, JWKS), their indexes and foreign keys.
+  It is additive and leaves the existing `User`/`Account`/`Session` rows
+  untouched. The same migration was verified with `preview`, applied to
+  production on 2026-12-14, and verified against the schema.
 - The **Database schema** workflow now supports:
   - `discover` — list Neon databases,
   - `inspect` — run a read-only query,
