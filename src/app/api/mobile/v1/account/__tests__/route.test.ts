@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE } from "../route";
-import { deleteClerkUser } from "@/lib/clerk-backend";
 import { db } from "@/lib/db";
 import { resolveMobileUser } from "@/lib/mobile-sync/resolve-mobile-user";
 import { checkDbRateLimit, getClientIp } from "@/lib/rate-limiter";
@@ -13,15 +12,12 @@ vi.mock("@/lib/db", () => ({
     mobileReaction: { deleteMany: vi.fn() },
     mobileFollow: { deleteMany: vi.fn() },
     mobileDevice: { deleteMany: vi.fn() },
+    betterAuthUser: { deleteMany: vi.fn() },
   },
 }));
 
 vi.mock("@/lib/mobile-sync/resolve-mobile-user", () => ({
   resolveMobileUser: vi.fn(),
-}));
-
-vi.mock("@/lib/clerk-backend", () => ({
-  deleteClerkUser: vi.fn(),
 }));
 
 vi.mock("@/lib/rate-limiter", () => ({
@@ -32,6 +28,7 @@ vi.mock("@/lib/rate-limiter", () => ({
 vi.mock("@/lib/error-reporting", () => ({ reportError: vi.fn() }));
 
 const USER_ID = "user_1";
+const AUTH_ID = "ba_user_1";
 
 function request(): Request {
   return new Request("http://localhost/api/mobile/v1/account", {
@@ -43,6 +40,7 @@ function request(): Request {
 function signedIn(): void {
   vi.mocked(resolveMobileUser).mockResolvedValue({
     id: USER_ID,
+    authUserId: AUTH_ID,
     email: "reader@example.com",
     name: "Reader",
     image: null,
@@ -60,7 +58,6 @@ describe("/api/mobile/v1/account DELETE", () => {
     vi.clearAllMocks();
     signedIn();
     vi.mocked(db.$transaction).mockResolvedValue([] as never);
-    vi.mocked(deleteClerkUser).mockResolvedValue("deleted");
   });
 
   it("rejects an unauthenticated request", async () => {
@@ -70,7 +67,6 @@ describe("/api/mobile/v1/account DELETE", () => {
 
     expect(response.status).toBe(401);
     expect(db.$transaction).not.toHaveBeenCalled();
-    expect(deleteClerkUser).not.toHaveBeenCalled();
   });
 
   it("answers 429 above the rate limit", async () => {
@@ -87,7 +83,7 @@ describe("/api/mobile/v1/account DELETE", () => {
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
-  it("deletes the app rows and the account, then the Clerk identity", async () => {
+  it("deletes app rows, the app User and the Better Auth identity in one transaction", async () => {
     const response = await DELETE(request());
 
     expect(response.status).toBe(200);
@@ -105,7 +101,11 @@ describe("/api/mobile/v1/account DELETE", () => {
       where: { userId: USER_ID },
     });
     expect(db.user.deleteMany).toHaveBeenCalledWith({ where: { id: USER_ID } });
-    expect(deleteClerkUser).toHaveBeenCalledWith(USER_ID);
+    expect(db.betterAuthUser.deleteMany).toHaveBeenCalledWith({
+      where: { id: AUTH_ID },
+    });
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(db.$transaction).mock.calls[0]?.[0]).toHaveLength(6);
   });
 
   it("hashes the request-derived rate-limit bucket key", async () => {
@@ -148,34 +148,15 @@ describe("/api/mobile/v1/account DELETE", () => {
     expect(otherReader).not.toBe(base);
   });
 
-  it("does not touch Clerk when the row delete fails", async () => {
+  it("returns 500 and leaves the transaction to roll back when deletion fails", async () => {
     vi.mocked(db.$transaction).mockRejectedValue(new Error("db down"));
 
     const response = await DELETE(request());
 
     expect(response.status).toBe(500);
-    expect(deleteClerkUser).not.toHaveBeenCalled();
-  });
-
-  it("reports 503 when the server has no Clerk secret", async () => {
-    vi.mocked(deleteClerkUser).mockResolvedValue("unconfigured");
-
-    const response = await DELETE(request());
-
-    expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({
-      error: expect.stringContaining("privacy@slnews.sl"),
+      error: expect.stringContaining("Could not delete your data"),
     });
   });
 
-  it("reports 502 when Clerk refuses, leaving a retryable account", async () => {
-    vi.mocked(deleteClerkUser).mockResolvedValue("failed");
-
-    const response = await DELETE(request());
-
-    expect(response.status).toBe(502);
-    await expect(response.json()).resolves.toMatchObject({
-      error: expect.stringContaining("could not be removed"),
-    });
-  });
 });

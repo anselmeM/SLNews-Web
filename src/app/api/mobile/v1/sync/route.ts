@@ -29,9 +29,10 @@ import { checkDbRateLimit, getClientIp } from "@/lib/rate-limiter";
 const WHERE = "api/mobile/v1/sync";
 
 /**
- * `User.id` is the Clerk user id, so the rate-limit bucket follows the reader
- * across devices; the client IP is mixed in so that a broken client behind one
- * NAT address cannot exhaust the bucket for every other reader on it.
+ * `User.id` is derived from the Better Auth identity, so the rate-limit bucket
+ * follows the reader across devices; the client IP is mixed in so that a broken
+ * client behind one NAT address cannot exhaust the bucket for every other
+ * reader on it.
  */
 function rateLimitKey(userId: string, request: Request): string {
   return `mobile-sync:${userId}:${getClientIp(request)}`;

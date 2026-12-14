@@ -58,10 +58,11 @@ export default function PrivacyPolicyPage() {
           </h2>
           <ul className="list-disc list-inside space-y-2">
             <li>
-              <strong>Account information (optional):</strong> if you sign in,
-              we receive your email address and display name from our
-              authentication provider (Clerk). Reading, search, saving and
-              liking all work without an account.
+              <strong>Account information (optional):</strong> if you create an
+              account, we receive the email address and display name you
+              provide. Authentication is handled by our self-hosted Better Auth
+              service. Reading, search, saving and liking all work without an
+              account.
             </li>
             <li>
               <strong>Your reading state, if you sign in:</strong> the stories
@@ -155,12 +156,14 @@ export default function PrivacyPolicyPage() {
             <span className="material-symbols-outlined text-primary text-xl">
               hub
             </span>
-            4. Third-party services
+            4. Service providers and infrastructure
           </h2>
           <ul className="list-disc list-inside space-y-2">
             <li>
-              <strong>Clerk:</strong> authentication and session management in
-              the apps.
+              <strong>Better Auth (self-hosted):</strong> creates and verifies
+              sign-in sessions and credentials. Auth records are stored in our
+              Neon Postgres database; no third-party identity provider receives
+              them.
             </li>
             <li>
               <strong>Firebase Cloud Messaging (Google):</strong> delivery of
@@ -292,11 +295,12 @@ export default function PrivacyPolicyPage() {
           </h2>
           <p>
             Traffic between the apps and our servers uses TLS. Sign-in tokens
-            are managed by Clerk and stored by the SDK in the platform&apos;s
-            protected storage. Access to our database is limited to the service
-            and to maintainers who need it. On-device caches are not encrypted
-            at rest, so anyone with access to your unlocked device can read
-            cached articles and preferences.
+            are issued and verified by our self-hosted Better Auth service and
+            stored by the app in the platform&apos;s protected storage. Access
+            to our database is limited to the service and to maintainers who
+            need it. On-device caches are not encrypted at rest, so anyone with
+            access to your unlocked device can read cached articles and
+            preferences.
           </p>
         </section>
 

@@ -1,19 +1,20 @@
 /**
- * End-to-end verification of the mobile sync API against a running PWA.
+ * End-to-end verification of the mobile sync API against a running app.
  *
- * Why this exists: unit tests mock Clerk and Prisma, so nothing proves the route
- * works with a real session token, the real database and the real merge engine.
- * This script mints a Clerk session token for a throwaway probe user through the
- * Clerk Backend API, drives GET/POST /api/mobile/v1/sync, asserts the contract
- * (delta filter, tombstone, stale rejection, idempotency) and then removes every
- * trace: the probe Clerk user and its Postgres row (which cascades to the probe
- * sync rows).
+ * Why this exists: unit tests mock Better Auth and Prisma, so nothing proves
+ * the routes work with a real session token, the real database and the real
+ * merge engine. This script creates a throwaway Better Auth account through
+ * the public auth API, exchanges its bearer session for a Better Auth JWT,
+ * drives GET/POST /api/mobile/v1/sync, asserts the contract (delta filter,
+ * tombstone, stale rejection, idempotency) and then deletes the probe through
+ * the same account-deletion route the app uses.
  *
  * Usage:
  *   node scripts/verify-mobile-sync.mjs                     # against http://localhost:3000
- *   node scripts/verify-mobile-sync.mjs --base https://slnews.sl
+ *   node scripts/verify-mobile-sync.mjs --base https://sl-news.vercel.app
  *
- * Requires CLERK_SECRET_KEY and DATABASE_URL in .env (never printed).
+ * Requires a running app with Better Auth configured and DATABASE_URL in .env
+ * (never printed) for the local fallback cleanup.
  */
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
@@ -22,12 +23,15 @@ import { PrismaClient } from '@prisma/client';
 
 const baseIndex = process.argv.indexOf('--base');
 const BASE = (baseIndex > -1 ? process.argv[baseIndex + 1] : 'http://localhost:3000').replace(/\/$/, '');
+const AUTH_BASE = `${BASE}/api/auth`;
 const SYNC = `${BASE}/api/mobile/v1/sync`;
-const CLERK_API = 'https://api.clerk.com/v1';
-const SECRET = process.env.CLERK_SECRET_KEY;
+const ACCOUNT = `${BASE}/api/mobile/v1/account`;
 
 const failures = [];
-let clerkUserId = null;
+let authUserId = null;
+let appUserId = null;
+let apiToken = null;
+let sessionToken = null;
 
 function check(name, condition, detail = '') {
   if (condition) {
@@ -38,20 +42,28 @@ function check(name, condition, detail = '') {
   }
 }
 
-async function clerk(path, init = {}) {
-  const response = await fetch(`${CLERK_API}${path}`, {
+async function readJson(response) {
+  const text = await response.text();
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return text;
+  }
+}
+
+async function authRequest(path, init = {}) {
+  const response = await fetch(`${AUTH_BASE}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${SECRET}`,
       'Content-Type': 'application/json',
+      // The Flutter client sends its custom scheme as Origin (and expo-origin);
+      // this is what Better Auth's trustedOrigins check sees on native POSTs.
+      Origin: 'salonedaily://',
+      'expo-origin': 'salonedaily://',
       ...(init.headers ?? {}),
     },
   });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(`Clerk ${path} -> ${response.status}: ${JSON.stringify(body)}`);
-  }
-  return body;
+  return { response, body: await readJson(response) };
 }
 
 async function sync(method, { token, body, query = '' }) {
@@ -63,62 +75,62 @@ async function sync(method, { token, body, query = '' }) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const text = await response.text();
-  let parsed = null;
-  try {
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    parsed = text;
-  }
-  return { status: response.status, body: parsed, retryAfter: response.headers.get('retry-after') };
+  return {
+    status: response.status,
+    body: await readJson(response),
+    retryAfter: response.headers.get('retry-after'),
+  };
 }
 
 async function main() {
-  if (!SECRET) throw new Error('CLERK_SECRET_KEY is not set (.env)');
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set (.env)');
-
   const stamp = Date.now();
   console.log(`Mobile sync E2E against ${SYNC}\n`);
 
-  // --- 0. Probe user + real session token -----------------------------------
-  const probeEmail = `mobile-sync-probe+clerk_test+${stamp}@example.com`;
-  // The Clerk instance requires a password on Backend-API user creation; this one
-  // exists only for the lifetime of the probe and is never logged.
+  // --- 0. Probe user + real Better Auth JWT ----------------------------------
+  const probeEmail = `mobile-sync-probe+${stamp}@example.com`;
   const probePassword = `Probe-${randomUUID()}-aA1!`;
-  const user = await clerk('/users', {
+  const signUp = await authRequest('/sign-up/email', {
     method: 'POST',
-    body: JSON.stringify({
-      email_address: [probeEmail],
-      password: probePassword,
-      first_name: 'Sync',
-      last_name: 'Probe',
-    }),
+    body: JSON.stringify({ email: probeEmail, password: probePassword, name: 'Sync Probe' }),
   });
-  clerkUserId = user.id;
-  console.log(`probe user: ${clerkUserId} (${probeEmail})`);
+  if (!signUp.response.ok) {
+    throw new Error(`Better Auth sign-up failed (${signUp.response.status}): ${JSON.stringify(signUp.body)}`);
+  }
+  authUserId = signUp.body?.user?.id ?? null;
+  sessionToken = signUp.response.headers.get('set-auth-token');
+  if (!sessionToken) {
+    const signIn = await authRequest('/sign-in/email', {
+      method: 'POST',
+      body: JSON.stringify({ email: probeEmail, password: probePassword }),
+    });
+    sessionToken = signIn.response.headers.get('set-auth-token');
+  }
+  check('created a Better Auth account and bearer session', Boolean(authUserId && sessionToken));
+  console.log(`probe user: ${authUserId} (${probeEmail})`);
 
-  const session = await clerk('/sessions', {
-    method: 'POST',
-    body: JSON.stringify({ user_id: clerkUserId }),
+  const tokenResponse = await fetch(`${AUTH_BASE}/token`, {
+    headers: { Authorization: `Bearer ${sessionToken}` },
   });
-  const { jwt: token } = await clerk(`/sessions/${session.id}/tokens`, { method: 'POST', body: '{}' });
-  check('minted a real Clerk session token', typeof token === 'string' && token.split('.').length === 3);
+  const tokenBody = await readJson(tokenResponse);
+  apiToken = tokenBody?.token ?? null;
+  check('minted a real Better Auth JWT', typeof apiToken === 'string' && apiToken.split('.').length === 3);
 
   // --- 1. Unauthenticated -----------------------------------------------------
   const anonymous = await sync('GET', { token: 'not-a-token' });
   check('invalid token is rejected with 401', anonymous.status === 401, `got ${anonymous.status}`);
 
   // --- 2. First sync creates the Postgres user and returns empty state ------
-  const first = await sync('GET', { token, query: '' });
+  const first = await sync('GET', { token: apiToken, query: '' });
   check('signed-in full pull succeeds', first.status === 200, `got ${first.status} ${JSON.stringify(first.body)}`);
   check('fresh account starts empty', (first.body?.bookmarks?.length ?? -1) === 0);
+  appUserId = first.body?.userId ?? first.body?.user?.id ?? authUserId;
 
   // --- 3. Push bookmarks / reactions / follows --------------------------------
   const t1 = new Date(stamp - 60_000).toISOString();
   const t2 = new Date(stamp).toISOString();
   const itemId = `slnews-api:probe-${stamp}`;
   const pushed = await sync('POST', {
-    token,
+    token: apiToken,
     body: {
       bookmarks: [
         {
@@ -141,111 +153,136 @@ async function main() {
 
   // --- 4. Idempotency ---------------------------------------------------------
   const repeat = await sync('POST', {
-    token,
+    token: apiToken,
     body: { bookmarks: [{ itemId, title: 'Probe headline', savedAt: t1, updatedAt: t1, deleted: false }] },
   });
-  check('re-sending the same row is idempotent (no duplicate)', repeat.status === 200 && (repeat.body?.state?.bookmarks?.length ?? 0) === 1);
+  check(
+    're-sending the same row is idempotent (no duplicate)',
+    repeat.status === 200 && (repeat.body?.state?.bookmarks?.length ?? 0) === 1,
+  );
 
   // --- 5. Last-write-wins plus stale rejection -------------------------------
   const newer = await sync('POST', {
-    token,
+    token: apiToken,
     body: { bookmarks: [{ itemId, title: 'Probe headline v2', savedAt: t2, updatedAt: t2, deleted: false }] },
   });
   const v2 = newer.body?.state?.bookmarks?.[0];
   check('newer updatedAt wins', v2?.title === 'Probe headline v2', JSON.stringify(v2));
 
   const stale = await sync('POST', {
-    token,
+    token: apiToken,
     body: { bookmarks: [{ itemId, title: 'Stale attempt', savedAt: t1, updatedAt: t1, deleted: false }] },
   });
-  check('older updatedAt is rejected as stale', stale.body?.rejected?.[0]?.reason === 'stale', JSON.stringify(stale.body?.rejected));
+  check(
+    'older updatedAt is rejected as stale',
+    stale.body?.rejected?.[0]?.reason === 'stale',
+    JSON.stringify(stale.body?.rejected),
+  );
   check('stale push did not overwrite the row', stale.body?.state?.bookmarks?.[0]?.title === 'Probe headline v2');
 
   // --- 6. Tombstones ----------------------------------------------------------
   const deleted = await sync('POST', {
-    token,
-    body: { bookmarks: [{ itemId, title: 'Probe headline v2', savedAt: t2, updatedAt: new Date(stamp + 60_000).toISOString(), deleted: true }] },
+    token: apiToken,
+    body: {
+      bookmarks: [
+        {
+          itemId,
+          title: 'Probe headline v2',
+          savedAt: t2,
+          updatedAt: new Date(stamp + 60_000).toISOString(),
+          deleted: true,
+        },
+      ],
+    },
   });
   check('tombstone applies', deleted.body?.state?.bookmarks?.[0]?.deleted === true, JSON.stringify(deleted.body?.state?.bookmarks?.[0]));
   const resurrect = await sync('POST', {
-    token,
+    token: apiToken,
     body: { bookmarks: [{ itemId, title: 'Resurrect attempt', savedAt: t1, updatedAt: t1, deleted: false }] },
   });
   check('a stale push cannot resurrect a tombstone', resurrect.body?.rejected?.[0]?.reason === 'stale');
   check('row is still deleted', resurrect.body?.state?.bookmarks?.[0]?.deleted === true);
 
   // --- 7. Delta pull ----------------------------------------------------------
-  const delta = await sync('GET', { token, query: `?since=${encodeURIComponent(t2)}` });
+  const delta = await sync('GET', { token: apiToken, query: `?since=${encodeURIComponent(t2)}` });
   check('delta pull returns rows after `since`', delta.status === 200 && Array.isArray(delta.body?.bookmarks));
   check('delta exposes the tombstone', delta.body?.bookmarks?.every((row) => row.itemId !== itemId || row.deleted === true));
 
   // --- 8. Validation ----------------------------------------------------------
-  const bad = await sync('POST', { token, body: { bookmarks: [{ itemId }] } });
+  const bad = await sync('POST', { token: apiToken, body: { bookmarks: [{ itemId }] } });
   check('missing required fields -> 400', bad.status === 400, `got ${bad.status}`);
   const tooMany = await sync('POST', {
-    token,
-    body: { follows: Array.from({ length: 501 }, (_, index) => ({ targetId: `team:t${index}`, kind: 'team', updatedAt: t1 })) },
+    token: apiToken,
+    body: {
+      follows: Array.from({ length: 501 }, (_, index) => ({
+        targetId: `team:t${index}`,
+        kind: 'team',
+        updatedAt: t1,
+      })),
+    },
   });
   check('over the row cap -> 413', tooMany.status === 413, `got ${tooMany.status}`);
 
   console.log(`\n${failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`}`);
 }
 
-/**
- * Deletes the probe's Clerk user and its row in the database this machine can
- * reach. Production is deliberately out of scope: Vercel redacts
- * `DATABASE_URL`, so a run against the deployed app leaves its Postgres row
- * behind — which is why the `cascaded 0 row` line now says so instead of
- * reading like a complete cleanup.
- */
-async function cleanup() {
-  if (!clerkUserId) return;
-  try {
-    await clerk(`/users/${clerkUserId}`, { method: 'DELETE' });
-    console.log(`cleaned up Clerk probe user ${clerkUserId}`);
-  } catch (error) {
-    console.log(`WARNING: could not delete Clerk probe user: ${error.message}`);
-  }
-  try {
-    // Delete through the Prisma client that is already connected: shelling out to
-    // `npx` is unreliable on Windows and this cascades to the sync rows.
-    const deleted = await prisma?.user.deleteMany({ where: { id: clerkUserId } });
-    console.log(
-      `cleaned up the local probe Postgres user (cascaded ${deleted?.count ?? 0} row); the deployed environment's rows are not reachable from this machine`
-    );
-  } catch (error) {
-    console.log(`WARNING: could not delete the probe Postgres row: ${error.message}`);
-  }
-}
-
-/**
- * The leftover the local cleanup cannot remove.
- *
- * `User.id` IS the Clerk user id here (see `resolve-mobile-user.ts`), so this
- * statement removes exactly the row the run created in the environment it
- * actually drove. It is printed on every run, pass or fail, because the row
- * exists whenever the first sync reached the server and the operator should not
- * have to infer the id or the SQL from a log line.
- */
-function printRemoteCleanup() {
-  console.log('\n--- remote cleanup statement --------------------------------------------');
-  console.log(`Environment: ${BASE}`);
-  if (clerkUserId) {
-    console.log('This run created a User row (and its cascade rows) in that environment.');
-    console.log('The DATABASE_URL on this machine points elsewhere, so it cannot delete it.');
-    console.log("Run this against that environment's database to remove the probe:");
-    console.log('');
-    console.log(`  DELETE FROM "User" WHERE id = '${clerkUserId}';`);
-  } else {
-    console.log('No probe user was created, so there is no remote row to clean up.');
-  }
-  console.log('--------------------------------------------------------------------------');
-}
-
-// A Prisma client is created only to prove the tables are reachable; the probe
-// asserts through the API, so no direct writes happen here.
 const connectionString = process.env.DATABASE_URL;
 const prisma = connectionString ? new PrismaClient({ adapter: new PrismaPg({ connectionString }) }) : null;
+
+/**
+ * Deletes the probe through the real account-deletion endpoint first (so it
+ * works against a deployed environment too). If that is impossible, fall back
+ * to the local database and print the exact remote SQL; never leave a silent
+ * test account behind.
+ */
+async function cleanup() {
+  let remoteDeleted = false;
+  if (apiToken) {
+    try {
+      const response = await fetch(ACCOUNT, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${apiToken}` },
+      });
+      remoteDeleted = response.ok;
+      console.log(
+        remoteDeleted
+          ? 'cleaned up the probe through DELETE /api/mobile/v1/account'
+          : `WARNING: account deletion returned ${response.status}; trying the local fallback`,
+      );
+    } catch (error) {
+      console.log(`WARNING: account deletion request failed: ${error.message}`);
+    }
+  }
+
+  if (!remoteDeleted && prisma && (authUserId || appUserId)) {
+    try {
+      const result = await prisma.$transaction([
+        prisma.betterAuthUser.deleteMany({ where: { id: authUserId } }),
+        prisma.user.deleteMany({ where: { id: appUserId ?? authUserId } }),
+      ]);
+      console.log(
+        `cleaned up locally (auth rows ${result[0]?.count ?? 0}, app rows ${result[1]?.count ?? 0}); ` +
+          'if the target was a deployed environment, inspect its database for this probe id',
+      );
+    } catch (error) {
+      console.log(`WARNING: local cleanup failed: ${error.message}`);
+    }
+  }
+
+  if (!remoteDeleted) {
+    console.log('\n--- remote cleanup statement --------------------------------------------');
+    console.log(`Environment: ${BASE}`);
+    if (authUserId) {
+      console.log(`  DELETE FROM "BetterAuthUser" WHERE id = '${authUserId}';`);
+      if (appUserId && appUserId !== authUserId) {
+        console.log(`  DELETE FROM "User" WHERE id = '${appUserId}';`);
+      }
+    } else {
+      console.log('No probe user was created, so there is no remote row to clean up.');
+    }
+    console.log('--------------------------------------------------------------------------');
+  }
+}
 
 main()
   .catch((error) => {
@@ -254,9 +291,6 @@ main()
   })
   .finally(async () => {
     await cleanup();
-    printRemoteCleanup();
     await prisma?.$disconnect().catch(() => {});
-    // Set the code rather than calling process.exit(): exiting while keep-alive
-    // sockets are still closing trips a libuv assertion on Windows.
     process.exitCode = failures.length === 0 ? 0 : 1;
   });

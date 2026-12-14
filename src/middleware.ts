@@ -1,9 +1,15 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { NextRequest, NextResponse, type NextFetchEvent } from "next/server";
+import { getSessionCookie } from "better-auth/cookies";
+import { NextResponse, type NextRequest } from "next/server";
 import { buildCspHeader, generateNonce } from "@/lib/csp";
-import { logger } from "@/lib/logger";
 
-const isProtectedRoute = createRouteMatcher(["/dashboard(.*)", "/profile(.*)"]);
+function isProtectedPath(pathname: string): boolean {
+  return (
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/profile" ||
+    pathname.startsWith("/profile/")
+  );
+}
 
 const ADMIN_COOKIE = "slnews_admin";
 const ADMIN_LOGIN_PATH = "/admin/sponsorships/login";
@@ -43,47 +49,17 @@ function withCsp(response: Response, csp: string): Response {
 
 /**
  * Forward headers to the App Router. The `Content-Security-Policy` request
- * header is what Next reads to put the nonce on its hydration scripts; the
- * `x-nonce` header is what Clerk reads for its own script tags.
+ * header is what Next reads to put the nonce on its hydration scripts.
  */
 function nextWithHeaders(csp: string, headers: Headers): NextResponse {
   const requestHeaders = new Headers(headers);
   requestHeaders.set("Content-Security-Policy", csp);
-  return NextResponse.next({ request: { headers: requestHeaders } });
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
 }
 
-/** App Router pass-through from inside the Clerk middleware callback. */
-function nextFromRequest(req: NextRequest): NextResponse {
-  const requestHeaders = new Headers(req.headers);
-  const csp = req.headers.get("Content-Security-Policy");
-  if (csp) requestHeaders.set("Content-Security-Policy", csp);
-  return NextResponse.next({ request: { headers: requestHeaders } });
-}
-
-const hasClerkKeys = Boolean(
-  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY
-);
-
-const clerkHandler = hasClerkKeys
-  ? clerkMiddleware(async (auth, req) => {
-      if (isProtectedRoute(req)) {
-        // Without an explicit URL, protect() has no sign-in page configured and
-        // returns a bare 404 for signed-out users instead of sending them to log
-        // in (see Clerk: "protect() in middleware redirects to signInUrl if signed
-        // out" — it 404s when that URL is unset).
-        await auth.protect({
-          unauthenticatedUrl: new URL("/sign-in", req.url).toString(),
-        });
-      }
-
-      return nextFromRequest(req);
-    })
-  : null;
-
-export default async function middleware(
-  req: NextRequest,
-  evt: NextFetchEvent
-) {
+export default async function middleware(req: NextRequest) {
   const nonce = generateNonce();
   const csp = buildCspHeader(nonce);
 
@@ -101,26 +77,13 @@ export default async function middleware(
     }
   }
 
-  if (clerkHandler) {
-    try {
-      // Clerk needs the request headers (cookies, x-nonce, CSP) while it
-      // authenticates and builds the response; reconstructing the request keeps
-      // those headers immutable-safe on the edge runtime.
-      const clerkReq = new NextRequest(req.url, {
-        method: req.method,
-        headers: requestHeaders,
-      });
-      const response = await clerkHandler(clerkReq, evt);
-      if (response) return withCsp(response, csp);
-    } catch (err) {
-      // Middleware runs on the edge runtime, and this catch is the last line of
-      // defence before a request is served unauthenticated — so log it
-      // structurally rather than pulling the Sentry SDK into the edge bundle.
-      logger.error("Clerk middleware invocation failed", {
-        error: err instanceof Error ? err.message : String(err),
-        path: req.nextUrl.pathname,
-      });
-    }
+  // Optimistic redirect only (no database call in middleware). Protected pages
+  // and server actions perform the authoritative Better Auth session check.
+  if (isProtectedPath(pathname) && !getSessionCookie(req)) {
+    return withCsp(
+      NextResponse.redirect(new URL("/sign-in", req.url), 307),
+      csp
+    );
   }
 
   return nextWithHeaders(csp, requestHeaders);

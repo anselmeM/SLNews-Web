@@ -511,3 +511,84 @@ model AdminAuditLog {
 
   @@index([createdAt])
 }
+
+// Better Auth identity tables. These are intentionally separate from the
+// Auth.js-era User/Account/Session tables above: the app's User row owns all
+// reader data and is matched by email in src/auth.ts. Better Auth generates the
+// ids and owns sessions/credential accounts; deleting a BetterAuthUser cascades
+// its sessions, accounts and (via the account-deletion route) the app User row.
+model BetterAuthUser {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions BetterAuthSession[]
+  accounts BetterAuthAccount[]
+
+  @@map("BetterAuthUser")
+}
+
+model BetterAuthSession {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user BetterAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("BetterAuthSession")
+}
+
+model BetterAuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user BetterAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("BetterAuthAccount")
+}
+
+model BetterAuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("BetterAuthVerification")
+}
+
+model BetterAuthJwks {
+  id         String    @id
+  publicKey  String
+  privateKey String
+  createdAt  DateTime
+  expiresAt  DateTime?
+  alg        String?
+  crv        String?
+
+  @@map("BetterAuthJwks")
+}
