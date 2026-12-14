@@ -19,7 +19,11 @@ import { db } from "@/lib/db";
  * app `User` row remains the owner of reader state and is matched by email in
  * the `src/auth.ts` bridge.
  */
-const configuredBaseUrl = process.env.BETTER_AUTH_URL?.trim();
+const previewUrl =
+  process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : undefined;
+const configuredBaseUrl = process.env.BETTER_AUTH_URL?.trim() || previewUrl;
 const baseURL = (configuredBaseUrl || "http://localhost:3000").replace(/\/+$/, "");
 
 if (process.env.NODE_ENV === "production" && !configuredBaseUrl) {

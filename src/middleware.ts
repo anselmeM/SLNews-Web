@@ -54,7 +54,9 @@ function withCsp(response: Response, csp: string): Response {
 function nextWithHeaders(csp: string, headers: Headers): NextResponse {
   const requestHeaders = new Headers(headers);
   requestHeaders.set("Content-Security-Policy", csp);
-  return NextResponse.next({ request: { headers: requestHeaders } });
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
 }
 
 export default async function middleware(req: NextRequest) {
