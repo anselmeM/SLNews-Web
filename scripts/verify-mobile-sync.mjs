@@ -56,6 +56,10 @@ async function authRequest(path, init = {}) {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      // The Flutter client sends its custom scheme as Origin (and expo-origin);
+      // this is what Better Auth's trustedOrigins check sees on native POSTs.
+      Origin: 'salonedaily://',
+      'expo-origin': 'salonedaily://',
       ...(init.headers ?? {}),
     },
   });
