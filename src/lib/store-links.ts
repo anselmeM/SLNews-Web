@@ -1,5 +1,5 @@
 export const PLAY_STORE_FALLBACK =
-  "https://play.google.com/store/apps/details?id=com.slnews.mobile";
+  "https://play.google.com/store/apps/details?id=com.salonedaily.app";
 
 export function getStoreLinks() {
   return {
