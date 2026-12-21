@@ -4,8 +4,8 @@ import DeleteAccountPage, { metadata } from "../page";
 
 describe("DeleteAccountPage", () => {
   it("exports deletion metadata", () => {
-    expect(metadata.title).toBe("Delete your SLNews account | SLNews");
-    expect(metadata.description).toContain("delete your SLNews account");
+    expect(metadata.title).toBe("Delete your Salone Daily account | Salone Daily");
+    expect(metadata.description).toContain("delete your Salone Daily account");
   });
 
   it("explains both deletion paths and what is removed", () => {
@@ -13,7 +13,7 @@ describe("DeleteAccountPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Delete your SLNews account",
+        name: "Delete your Salone Daily account",
         level: 1,
       })
     ).toBeInTheDocument();

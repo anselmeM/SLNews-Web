@@ -102,7 +102,7 @@ export async function fetchReelsFeed(
           summary: a.summary || a.content.slice(0, 160),
           videoUrl: videoMatch[0],
           thumbnailUrl: a.imageUrl || "/globe.svg",
-          source: a.author?.name || "SLNews Contributor",
+          source: a.author?.name || "Salone Daily Contributor",
           sourceImage: a.author?.image || undefined,
           category: a.categories?.[0]?.name || "National",
           location: a.district || a.province || undefined,
@@ -174,7 +174,7 @@ export async function getReelById(id: string): Promise<ReelVideo | null> {
       summary: a.summary || a.content.slice(0, 160),
       videoUrl: videoMatch?.[0] || "https://www.youtube.com/shorts/3f4Y2N4w1bY",
       thumbnailUrl: a.imageUrl || "/globe.svg",
-      source: a.author?.name || "SLNews Contributor",
+      source: a.author?.name || "Salone Daily Contributor",
       sourceImage: a.author?.image || undefined,
       category: a.categories?.[0]?.name || "National",
       location: a.district || a.province || undefined,
@@ -267,7 +267,7 @@ export async function submitCommunityReel(data: {
       success: true,
       isLive: published,
       message: published
-        ? "Your video clip is now LIVE on SLNews Shorts!"
+        ? "Your video clip is now LIVE on Salone Daily Shorts!"
         : "Video submitted for editorial review. Once approved, it will appear on Shorts.",
       id: article.id,
     };

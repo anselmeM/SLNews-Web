@@ -24,7 +24,7 @@ describe("WhatsApp News Digest Formatter", () => {
       "https://slnews.sl"
     );
 
-    expect(text).toContain("🇸🇱 *SLNews Exclusive*");
+    expect(text).toContain("🇸🇱 *Salone Daily Exclusive*");
     expect(text).toContain(
       "📰 *Bank of Sierra Leone Introduces New Monetary Framework*"
     );
@@ -64,7 +64,7 @@ describe("WhatsApp News Digest Formatter", () => {
       "https://slnews.sl"
     );
 
-    expect(text).toContain("🇸🇱 *SLNews Daily Briefing*");
+    expect(text).toContain("🇸🇱 *Salone Daily Daily Briefing*");
     expect(text).toContain("Good Morning Freetown!");
     expect(text).toContain("⭐ *Top Headline:*");
     expect(text).toContain(

@@ -10,7 +10,7 @@ function article(id: string): NewsArticle {
     content: "content",
     imageUrl: "https://example.com/image.jpg",
     category: "National",
-    source: "SLNews",
+    source: "Salone Daily",
     publishedAt: "2026-10-03T00:00:00.000Z",
     authorId: "author-1",
   };

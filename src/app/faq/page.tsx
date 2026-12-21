@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
-  title: "FAQ — SLNews",
+  title: "FAQ — Salone Daily",
   description:
-    "Answers about the SLNews app: accounts, offline reading, account deletion, advertising and where the news comes from.",
+    "Answers about the Salone Daily app: accounts, offline reading, account deletion, advertising and where the news comes from.",
   alternates: { canonical: siteUrl("/faq") },
 };
 
 const faqs = [
   [
-    "Is SLNews free?",
+    "Is Salone Daily free?",
     "Yes. Reading, search, saving and following are free. An account is optional and only needed to sync saved stories, likes and follows across devices.",
   ],
   [
@@ -23,7 +24,7 @@ const faqs = [
   ],
   [
     "How do I delete my account?",
-    "In the app: Settings → SLNews account → Delete account. Without the app, use the public account deletion page — Play requires both paths.",
+    "In the app: Settings → Salone Daily account → Delete account. Without the app, use the public account deletion page — Play requires both paths.",
   ],
   [
     "Where does the news come from?",
@@ -31,7 +32,7 @@ const faqs = [
   ],
   [
     "Do you show ads?",
-    "Sponsored cards are served by SLNews and labelled Ad; there is no third-party advertising SDK in the app.",
+    "Sponsored cards are served by Salone Daily and labelled Ad; there is no third-party advertising SDK in the app.",
   ],
   [
     "Do you track me?",
@@ -43,9 +44,28 @@ const faqs = [
   ],
 ];
 
-export default function FaqPage() {
+export default async function FaqPage() {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map(([question, answer]) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: answer,
+      },
+    })),
+  };
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        nonce={nonce}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
       <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
         <h1 className="text-3xl font-black tracking-tight text-on-surface sm:text-4xl">
           Questions and answers

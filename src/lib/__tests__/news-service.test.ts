@@ -93,9 +93,9 @@ describe("mapPrismaArticle", () => {
     expect(result.imageUrl).toBe("/globe.svg");
   });
 
-  it("uses 'SLNews Contributor' when author is null", () => {
+  it("uses 'Salone Daily Contributor' when author is null", () => {
     const result = mapPrismaArticle(makeArticle({ author: null }));
-    expect(result.source).toBe("SLNews Contributor");
+    expect(result.source).toBe("Salone Daily Contributor");
   });
 
   it("uses createdAt when publishedAt is null", () => {

@@ -156,7 +156,7 @@ export async function fetchImageSafely(
         headers: {
           "user-agent":
             options.userAgent ??
-            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36 SLNews/1.0",
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36 SaloneDaily/1.0",
           accept: "image/avif,image/webp,image/*,*/*;q=0.8",
           referer: `${current.url.origin}/`,
         },

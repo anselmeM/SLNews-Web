@@ -24,7 +24,7 @@ export type NewsArticle = {
 export function mapPrismaArticle(article: ArticleWithRelations): NewsArticle {
   const categoryName = article.categories?.[0]?.name || "National";
 
-  let sourceName = article.author?.name || "SLNews Contributor";
+  let sourceName = article.author?.name || "Salone Daily Contributor";
   if (sourceName === "News Bot") {
     const match = article.content?.match(/Source: (.+?) —/);
     if (match?.[1]) sourceName = match[1].trim();

@@ -47,7 +47,7 @@ function row(id: string, category = "National"): Row {
     publishedAt: new Date("2026-10-01T06:00:00.000Z"),
     createdAt: new Date("2026-10-01T06:00:00.000Z"),
     authorId: "author-1",
-    author: { name: "SLNews Contributor", image: null },
+    author: { name: "Salone Daily Contributor", image: null },
     categories: [{ name: category }],
   };
 }

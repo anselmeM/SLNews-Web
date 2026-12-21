@@ -77,7 +77,7 @@ export async function GET(request: Request) {
   if (total > 0) {
     pushResult = await sendPushNotifications(
       "Breaking News",
-      `${total} new article${total > 1 ? "s" : ""} on SLNews. Tap to read.`,
+      `${total} new article${total > 1 ? "s" : ""} on Salone Daily. Tap to read.`,
       "/",
       { category: "breaking", targets: ["breaking"] }
     );

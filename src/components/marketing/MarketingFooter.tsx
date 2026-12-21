@@ -5,7 +5,7 @@ export default function MarketingFooter() {
   return (
     <footer className="border-t border-outline-variant/20 py-8 text-xs text-on-surface-variant">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <p>© {new Date().getFullYear()} SLNews. Sierra Leone.</p>
+        <p>© {new Date().getFullYear()} Salone Daily. Sierra Leone.</p>
         <nav className="flex flex-wrap gap-4">
           <Link href="/privacy" className="hover:text-on-surface">
             Privacy policy

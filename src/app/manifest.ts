@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "SLNews - Sierra Leone News",
-    short_name: "SLNews",
+    name: "Salone Daily - Sierra Leone News",
+    short_name: "Salone Daily",
     description: "Community journalism and news aggregation for Sierra Leone.",
     start_url: "/",
     scope: "/",

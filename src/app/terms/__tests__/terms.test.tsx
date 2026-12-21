@@ -4,7 +4,7 @@ import TermsOfServicePage, { metadata } from "../page";
 
 describe("TermsOfServicePage Component", () => {
   it("exports valid metadata with terms title", () => {
-    expect(metadata.title).toBe("Terms of Service | SLNews");
+    expect(metadata.title).toBe("Terms of Service | Salone Daily");
     expect(metadata.description).toContain("Terms of service");
   });
 
@@ -16,7 +16,7 @@ describe("TermsOfServicePage Component", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/1\. Acceptance of terms/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/2\. What SLNews is — and is not/i)
+      screen.getByText(/2\. What Salone Daily is — and is not/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/3\. Accounts/i)).toBeInTheDocument();
     expect(screen.getByText(/4\. Acceptable use/i)).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("TermsOfServicePage Component", () => {
 
     expect(
       screen.getByText(
-        /SLNews does not provide financial, investment, legal or tax advice/i
+        /Salone Daily does not provide financial, investment, legal or tax advice/i
       )
     ).toBeInTheDocument();
     expect(

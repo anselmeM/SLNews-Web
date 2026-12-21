@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Delete your SLNews account | SLNews",
+  title: "Delete your Salone Daily account | Salone Daily",
   description:
-    "How to delete your SLNews account and the data we hold, with or without the app installed.",
+    "How to delete your Salone Daily account and the data we hold, with or without the app installed.",
 };
 
 export default function DeleteAccountPage() {
@@ -18,7 +18,7 @@ export default function DeleteAccountPage() {
           Account
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-on-surface tracking-tight mb-2">
-          Delete your SLNews account
+          Delete your Salone Daily account
         </h1>
         <p className="text-xs text-on-surface-variant">
           Free, and you do not need the app installed to ask.
@@ -34,9 +34,9 @@ export default function DeleteAccountPage() {
             In the app
           </h2>
           <ol className="list-decimal list-inside space-y-2">
-            <li>Open SLNews and tap the ⋮ menu.</li>
+            <li>Open Salone Daily and tap the ⋮ menu.</li>
             <li>
-              Open <strong>Settings</strong> → <strong>SLNews account</strong>.
+              Open <strong>Settings</strong> → <strong>Salone Daily account</strong>.
             </li>
             <li>
               Tap <strong>Delete account</strong> and confirm. You are signed
@@ -55,12 +55,12 @@ export default function DeleteAccountPage() {
           <p>
             Email{" "}
             <a
-              href="mailto:privacy@slnews.sl?subject=Delete%20my%20SLNews%20account"
+              href="mailto:privacy@slnews.sl?subject=Delete%20my%20Salone Daily%20account"
               className="text-primary font-semibold hover:underline"
             >
               privacy@slnews.sl
             </a>{" "}
-            from the address you signed up with and ask us to delete your SLNews
+            from the address you signed up with and ask us to delete your Salone Daily
             account. If you cannot email from that address, tell us the address
             and we will verify another way before deleting.
           </p>
@@ -85,7 +85,7 @@ export default function DeleteAccountPage() {
           <p className="mt-3">
             <strong>Not affected:</strong> content cached on your phone — sign
             out and uninstall to clear it — and anything on third-party sites
-            you visited from SLNews.
+            you visited from Salone Daily.
           </p>
         </section>
 

@@ -67,7 +67,7 @@ async function main() {
     update: {},
     create: {
       email: 'editorial@slnews.local',
-      name: 'SLNews Editorial',
+      name: 'Salone Daily Editorial',
       password: defaultPassword,
       role: 'EDITOR',
     },

@@ -119,7 +119,7 @@ export async function syncFromScraper() {
       const link = a.link!.trim();
 
       const byline =
-        [a.author, a.source].filter(Boolean).join(" for ") || "SLNews";
+        [a.author, a.source].filter(Boolean).join(" for ") || "Salone Daily";
       const paragraphs = Array.isArray(a.paragraphs) ? a.paragraphs : [];
       const body =
         paragraphs.join("\n\n").trim() || "Read full article on source.";

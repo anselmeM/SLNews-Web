@@ -233,7 +233,7 @@ export function generateDigestAudioScript(digest: PersonalizedDigest): string {
   }
 
   parts.push(
-    "That is your SLNews digest. Stay informed throughout the day on SLNews."
+    "That is your Salone Daily digest. Stay informed throughout the day on Salone Daily."
   );
   return parts.join(" ");
 }

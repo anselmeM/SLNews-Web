@@ -36,9 +36,9 @@ describe("contact-utils", () => {
 
     it("includes pre-filled message when provided", () => {
       expect(
-        getWhatsAppUrl("076123456", "Hello regarding your notice on SLNews")
+        getWhatsAppUrl("076123456", "Hello regarding your notice on Salone Daily")
       ).toBe(
-        "https://wa.me/23276123456?text=Hello%20regarding%20your%20notice%20on%20SLNews"
+        "https://wa.me/23276123456?text=Hello%20regarding%20your%20notice%20on%20Salone%20Daily"
       );
     });
 

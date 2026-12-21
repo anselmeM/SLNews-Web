@@ -1,4 +1,4 @@
-// SLNews service worker.
+// Salone Daily service worker.
 //
 // Online-first strategy: this app is server-rendered and DB-backed, so HTML
 // documents and API responses always come from the network. Caching documents
@@ -141,7 +141,7 @@ self.addEventListener("push", (event) => {
   try {
     const data = event.data.json();
     const targetUrl = data.url || (data.data && data.data.url) || "/";
-    const promise = self.registration.showNotification(data.title || "SLNews", {
+    const promise = self.registration.showNotification(data.title || "Salone Daily", {
       body: data.body || "",
       icon: data.icon || "/icon-192x192.png",
       badge: data.badge || "/icon-192x192.png",
@@ -158,7 +158,7 @@ self.addEventListener("push", (event) => {
     // notification from being shown.
     const entry = {
       id: (data.data && data.data.id) || `${data.tag || "slnews"}-${Date.now()}`,
-      title: data.title || "SLNews",
+      title: data.title || "Salone Daily",
       body: data.body || "",
       url: targetUrl,
       category: (data.data && data.data.category) || "system",

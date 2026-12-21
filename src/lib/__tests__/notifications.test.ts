@@ -104,7 +104,7 @@ describe("Notification ingestion (pushes the device actually received)", () => {
   const record = (over: Partial<InboxRecord> = {}): InboxRecord => ({
     id: "push-1",
     title: "Breaking News",
-    body: "2 new articles on SLNews.",
+    body: "2 new articles on Salone Daily.",
     url: "/",
     category: "breaking",
     createdAt: 5_000,

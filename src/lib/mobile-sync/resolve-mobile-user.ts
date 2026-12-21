@@ -49,7 +49,17 @@ const BEARER_PREFIX = "bearer ";
  * Better Auth, while any other stored name is a value the reader (or the web
  * app) set.
  */
-const FALLBACK_NAME = "SLNews User";
+const FALLBACK_NAME = "Salone Daily User";
+/**
+ * Placeholder name saved by builds before the Salone Daily rebrand. Existing
+ * rows may still carry it, so keep treating it as "unset" until it is backfilled.
+ */
+const LEGACY_FALLBACK_NAME = "SLNews User";
+
+function isFallbackName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed === FALLBACK_NAME || trimmed === LEGACY_FALLBACK_NAME;
+}
 
 /**
  * Extracts the token from an `Authorization` header. A bare token (no scheme)
@@ -91,12 +101,12 @@ function hasRealEmail(email: string | null | undefined): boolean {
   return typeof email === "string" && email.trim().length > 0;
 }
 
-/** `null`, `""` and the literal fallback all mean "the reader has no name yet". */
+/** `null`, `""` and the fallback literals all mean "the reader has no name yet". */
 function isUsableName(name: string | null | undefined): boolean {
   return (
     typeof name === "string" &&
     name.trim().length > 0 &&
-    name.trim() !== FALLBACK_NAME
+    !isFallbackName(name)
   );
 }
 

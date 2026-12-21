@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { siteUrl } from "@/lib/site-url";
+import { getStoreLinks } from "@/lib/store-links";
 
-const PLAY_URL = process.env.NEXT_PUBLIC_PLAY_STORE_URL?.trim() ?? "";
-const APP_STORE_URL = process.env.NEXT_PUBLIC_APP_STORE_URL?.trim() ?? "";
+const { play: PLAY_URL, appStore: APP_STORE_URL } = getStoreLinks();
 
 export const metadata: Metadata = {
-  title: "SLNews — Sierra Leone news in your pocket",
+  title: "Salone Daily — Sierra Leone news in your pocket",
   description:
-    "The SLNews app: Sierra Leone news, live weather, daily briefings, sports, markets and the stories you follow — with offline reading and the publisher's own page when you want it.",
+    "The Salone Daily app: Sierra Leone news, live weather, daily briefings, sports, markets and the stories you follow — with offline reading and the publisher's own page when you want it.",
   alternates: { canonical: siteUrl("/") },
   openGraph: {
-    title: "SLNews — Sierra Leone news in your pocket",
+    title: "Salone Daily — Sierra Leone news in your pocket",
     description:
       "Sierra Leone news, live weather, daily briefings, sports, markets and offline reading in one app.",
     type: "website",
-    siteName: "SLNews",
+    siteName: "Salone Daily",
     url: siteUrl("/"),
   },
 };
@@ -26,7 +27,7 @@ const features = [
   ],
   [
     "Read original",
-    "Open the publisher's own page inside the app, then return to the SLNews view.",
+    "Open the publisher's own page inside the app, then return to the Salone Daily view.",
   ],
   [
     "Daily briefing",
@@ -48,17 +49,13 @@ function StoreCtas() {
       {PLAY_URL ? (
         <a
           href={PLAY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
           className={`${button} bg-black text-white hover:bg-neutral-800`}
         >
           Get it on Google Play
         </a>
-      ) : (
-        <span
-          className={`${button} cursor-default border border-outline-variant/40 text-on-surface-variant`}
-        >
-          Google Play — coming soon
-        </span>
-      )}
+      ) : null}
       {APP_STORE_URL ? (
         <a
           href={APP_STORE_URL}
@@ -77,14 +74,32 @@ function StoreCtas() {
   );
 }
 
-export default function MarketingHome() {
+export default async function MarketingHome() {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const appJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Salone Daily",
+    applicationCategory: "NewsApplication",
+    operatingSystem: "Android",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    url: siteUrl("/"),
+    description:
+      "Sierra Leone news, live weather, daily briefings, sports, markets and offline reading.",
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+      <script
+        type="application/ld+json"
+        nonce={nonce}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(appJsonLd) }}
+      />
       <section className="py-12 sm:py-20">
         <div className="grid items-center gap-10 md:grid-cols-2">
           <div>
             <p className="mb-3 inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
-              The SLNews app
+              The Salone Daily app
             </p>
             <h1 className="text-4xl font-black tracking-tight text-on-surface sm:text-5xl">
               Sierra Leone news, in your pocket.
@@ -104,18 +119,18 @@ export default function MarketingHome() {
           <div className="grid grid-cols-2 gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/marketing/phone-01-for-you.png"
-              alt="For You feed in the SLNews app"
-              width={360}
-              height={640}
+              src="/marketing/app-for-you.jpg"
+              alt="Daily briefing and For You feed in the Salone Daily app"
+              width={769}
+              height={1568}
               className="w-full rounded-3xl border border-outline-variant/30 shadow-lg"
             />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/marketing/phone-04-article.png"
-              alt="Article reader in the SLNews app"
-              width={360}
-              height={640}
+              src="/marketing/app-news.jpg"
+              alt="Top stories in the Salone Daily app"
+              width={769}
+              height={1568}
               className="mt-8 w-full rounded-3xl border border-outline-variant/30 shadow-lg"
             />
           </div>
@@ -130,7 +145,7 @@ export default function MarketingHome() {
           What&apos;s inside
         </h2>
         <p className="mt-2 text-sm text-on-surface-variant">
-          Everything a daily SLNews reader asked for.
+          Everything a daily Salone Daily reader asked for.
         </p>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {features.map(([title, copy]) => (
@@ -157,7 +172,7 @@ export default function MarketingHome() {
               matter to you.
             </p>
             <ol className="mt-4 space-y-2 text-sm text-on-surface-variant">
-              <li>1. Install SLNews from Google Play.</li>
+              <li>1. Install Salone Daily from Google Play.</li>
               <li>2. Pick your city and the topics you follow.</li>
               <li>3. Open the app daily — your briefing is waiting.</li>
             </ol>
@@ -165,14 +180,24 @@ export default function MarketingHome() {
               <StoreCtas />
             </div>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/marketing/phone-03-sports.png"
-            alt="Sports standings in the SLNews app"
-            width={420}
-            height={760}
-            className="mx-auto w-full max-w-xs rounded-3xl border border-outline-variant/30 shadow-lg"
-          />
+          <div className="mx-auto grid w-full max-w-md grid-cols-2 gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/marketing/app-sports.jpg"
+              alt="Sports scores and standings in the Salone Daily app"
+              width={769}
+              height={1568}
+              className="w-full rounded-3xl border border-outline-variant/30 shadow-lg"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/marketing/app-following.jpg"
+              alt="Following teams and topics in the Salone Daily app"
+              width={769}
+              height={1568}
+              className="mt-8 w-full rounded-3xl border border-outline-variant/30 shadow-lg"
+            />
+          </div>
         </div>
       </section>
 
@@ -186,7 +211,7 @@ export default function MarketingHome() {
         <div className="mt-6 space-y-4 text-sm">
           {[
             [
-              "Is SLNews free?",
+              "Is Salone Daily free?",
               "Yes. Reading, search, saving and following are free; an account is optional and only needed to sync across devices.",
             ],
             [
@@ -195,7 +220,7 @@ export default function MarketingHome() {
             ],
             [
               "How do I delete my account?",
-              "In the app: Settings → SLNews account → Delete account, or from the public account deletion page.",
+              "In the app: Settings → Salone Daily account → Delete account, or from the public account deletion page.",
             ],
             [
               "Where does the news come from?",
@@ -203,7 +228,7 @@ export default function MarketingHome() {
             ],
             [
               "Do you show ads?",
-              "Sponsored cards are labelled Ad and served by SLNews. There is no third-party ad SDK in the app.",
+              "Sponsored cards are labelled Ad and served by Salone Daily. There is no third-party ad SDK in the app.",
             ],
           ].map(([question, answer]) => (
             <details

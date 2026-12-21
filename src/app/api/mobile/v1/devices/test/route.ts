@@ -35,7 +35,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const title =
     typeof body.title === "string" && body.title.trim()
       ? body.title.trim()
-      : "SLNews test notification";
+      : "Salone Daily test notification";
   const text =
     typeof body.body === "string" && body.body.trim()
       ? body.body.trim()

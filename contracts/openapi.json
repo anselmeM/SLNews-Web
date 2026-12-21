@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "SLNews Mobile API — Sponsorships",
+    "title": "Salone Daily Mobile API — Sponsorships",
     "version": "1.0.0",
     "description": "Canonical contract for mobile sponsorship delivery, measurement and reporting. The Flutter app and SLNews-Web must keep fixtures and payloads aligned with this document."
   },

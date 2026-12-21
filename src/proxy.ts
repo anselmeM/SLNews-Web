@@ -59,7 +59,7 @@ function nextWithHeaders(csp: string, headers: Headers): NextResponse {
   return response;
 }
 
-export default async function middleware(req: NextRequest) {
+export default async function proxy(req: NextRequest) {
   const nonce = generateNonce();
   const csp = buildCspHeader(nonce);
 

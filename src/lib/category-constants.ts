@@ -1,6 +1,6 @@
-﻿/**
- * Canonical news categories and alias normalizations for SLNews.
- * The app is "customer #1" of the SLNews scraper API.
+/**
+ * Canonical news categories and alias normalizations for Salone Daily.
+ * The app is "customer #1" of the Salone Daily scraper API.
  * Scraper category names (e.g. "Local", "Politics & Law", "Economy & Business")
  * are normalized to canonical app categories so every ingested article matches
  * app navigation feeds.

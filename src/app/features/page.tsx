@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
-  title: "Features — SLNews",
+  title: "Features — Salone Daily",
   description:
-    "Reader, Read original, daily briefing, live weather, sports tables, offline reading and following controls in the SLNews app.",
+    "Reader, Read original, daily briefing, live weather, sports tables, offline reading and following controls in the Salone Daily app.",
   alternates: { canonical: siteUrl("/features") },
 };
 
@@ -15,7 +15,7 @@ const sections = [
   ],
   [
     "Read original",
-    "Open the publisher's own page inside the app when you want the full experience, then return to the SLNews view with one tap.",
+    "Open the publisher's own page inside the app when you want the full experience, then return to the Salone Daily view with one tap.",
   ],
   [
     "Daily briefing",
