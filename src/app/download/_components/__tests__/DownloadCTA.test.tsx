@@ -36,7 +36,7 @@ describe("DownloadCTA", () => {
     usePWAStore.setState({ isStandalone: true });
     render(<DownloadCTA />);
     expect(
-      screen.getByRole("link", { name: /open slnews/i })
+      screen.getByRole("link", { name: /open salone daily/i })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /install the app/i })

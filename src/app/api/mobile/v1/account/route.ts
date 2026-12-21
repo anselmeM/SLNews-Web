@@ -3,7 +3,7 @@
  *
  * Play requires a working deletion path once an app lets people create accounts, and
  * the published policy promises the same thing. The Flutter app calls this from
- * Settings → SLNews account → Delete account.
+ * Settings → Salone Daily account → Delete account.
  *
  * Contract (kept in the PR body, since this repository does not track markdown):
  * `DELETE` with the same bearer session token the sync API uses →

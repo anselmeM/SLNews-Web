@@ -1,8 +1,8 @@
 {
   "packageId": "com.slnews.app",
   "host": "slnews.sl",
-  "name": "SLNews - Sierra Leone News",
-  "launcherName": "SLNews",
+  "name": "Salone Daily - Sierra Leone News",
+  "launcherName": "Salone Daily",
   "display": "standalone",
   "themeColor": "#006e1c",
   "navigationColor": "#ffffff",

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | SLNews",
+  title: "Terms of Service | Salone Daily",
   description:
-    "Terms of service for the SLNews Android and iOS apps and the SLNews website: accounts, acceptable use, content attribution and the market-data disclaimer.",
+    "Terms of service for the Salone Daily Android and iOS apps and the Salone Daily website: accounts, acceptable use, content attribution and the market-data disclaimer.",
 };
 
 export default function TermsOfServicePage() {
@@ -19,7 +19,7 @@ export default function TermsOfServicePage() {
           Terms of Service
         </h1>
         <p className="text-xs text-on-surface-variant">
-          Last updated: October 2026 · Covers the SLNews Android and iOS apps
+          Last updated: October 2026 · Covers the Salone Daily Android and iOS apps
           and this website
         </p>
       </div>
@@ -33,7 +33,7 @@ export default function TermsOfServicePage() {
             1. Acceptance of terms
           </h2>
           <p>
-            By installing or using the <strong>SLNews</strong> mobile
+            By installing or using the <strong>Salone Daily</strong> mobile
             applications, this website, or related services, you agree to these
             Terms of Service. If you do not agree, please do not use the
             service.
@@ -45,10 +45,10 @@ export default function TermsOfServicePage() {
             <span className="material-symbols-outlined text-primary text-xl">
               newspaper
             </span>
-            2. What SLNews is — and is not
+            2. What Salone Daily is — and is not
           </h2>
           <p>
-            SLNews is a news <strong>aggregator</strong>. We collect headlines,
+            Salone Daily is a news <strong>aggregator</strong>. We collect headlines,
             summaries, images and links from Sierra Leonean and international
             publications and present them in one feed. We do not publish that
             reporting, and presenting a story is not an endorsement of it.
@@ -107,7 +107,7 @@ export default function TermsOfServicePage() {
           <p>You agree not to:</p>
           <ul className="list-disc list-inside space-y-2 mt-2">
             <li>
-              copy, scrape, republish or redistribute SLNews or publishers&apos;
+              copy, scrape, republish or redistribute Salone Daily or publishers&apos;
               content for commercial purposes, or attempt to bypass access
               limits;
             </li>
@@ -121,7 +121,7 @@ export default function TermsOfServicePage() {
               or impersonate another person or organisation;
             </li>
             <li>
-              misrepresent an affiliation with SLNews or with any publisher.
+              misrepresent an affiliation with Salone Daily or with any publisher.
             </li>
           </ul>
         </section>
@@ -134,10 +134,10 @@ export default function TermsOfServicePage() {
             5. Content attribution and intellectual property
           </h2>
           <p>
-            SLNews does not claim ownership of third-party copyrighted content.
+            Salone Daily does not claim ownership of third-party copyrighted content.
             All trademarks, logos and publisher brand names belong to their
             respective owners and are used to identify the source of a story.
-            The SLNews name, mark, app design and software are ours or our
+            The Salone Daily name, mark, app design and software are ours or our
             licensors&apos;.
           </p>
           <p className="mt-2">
@@ -168,7 +168,7 @@ export default function TermsOfServicePage() {
             can change rapidly.
           </p>
           <p className="mt-2 text-amber-700 dark:text-amber-400 font-semibold">
-            SLNews does not provide financial, investment, legal or tax advice
+            Salone Daily does not provide financial, investment, legal or tax advice
             and is not a broker, exchange or adviser. Always verify rates with
             authorised institutions before any transaction, and do not rely on
             this data for trading decisions.
@@ -236,7 +236,7 @@ export default function TermsOfServicePage() {
             Nothing here excludes rights you have under mandatory law.
           </p>
           <p className="mt-2">
-            To the maximum extent permitted by law, SLNews is not liable for
+            To the maximum extent permitted by law, Salone Daily is not liable for
             indirect, incidental, special or consequential loss, or for lost
             profits, data or goodwill. We are not liable for the content of
             third-party publishers or services.

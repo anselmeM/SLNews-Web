@@ -2,7 +2,7 @@
  * Ad policy for directly sold sponsorship inventory.
  *
  * This module is the single server-side source of truth for which advertiser
- * categories SLNews accepts. Both the mobile/admin API (`parseSponsorshipInput`)
+ * categories Salone Daily accepts. Both the mobile/admin API (`parseSponsorshipInput`)
  * and the admin console form (`parseCampaignForm`) validate against it, so a
  * campaign cannot bypass the policy by using one entry point over the other.
  *

@@ -19,7 +19,7 @@ const makeArticle = (
   imageUrl: `https://example.com/img-${id}.jpg`,
   category,
   location,
-  source: "SLNews Bureau",
+  source: "Salone Daily Bureau",
   publishedAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString(),
   authorId: "author-1",
 });
@@ -116,7 +116,7 @@ describe("digest-generator", () => {
       const script = generateDigestAudioScript(digest);
       expect(script).toContain("Anselme");
       expect(script).toContain("lead story");
-      expect(script).toContain("SLNews digest");
+      expect(script).toContain("Salone Daily digest");
     });
   });
 });

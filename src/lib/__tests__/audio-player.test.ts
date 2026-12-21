@@ -9,7 +9,7 @@ const makeStory = (id: string, title: string): NewsArticle => ({
   content: `Content of ${title}`,
   imageUrl: `https://example.com/${id}.jpg`,
   category: "National",
-  source: "SLNews",
+  source: "Salone Daily",
   publishedAt: new Date().toISOString(),
   authorId: "author-1",
 });

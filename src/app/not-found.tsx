@@ -4,7 +4,7 @@ import Link from "next/link";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Page Not Found | SLNews",
+  title: "Page Not Found | Salone Daily",
   description: "The page you're looking for doesn't exist.",
 };
 

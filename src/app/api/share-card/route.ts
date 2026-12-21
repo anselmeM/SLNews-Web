@@ -15,11 +15,11 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const title =
-    searchParams.get("title") || "SLNews - Sierra Leone News & Live Updates";
+    searchParams.get("title") || "Salone Daily - Sierra Leone News & Live Updates";
   const category = (
     searchParams.get("category") || "Sierra Leone"
   ).toUpperCase();
-  const source = searchParams.get("source") || "SLNews Desk";
+  const source = searchParams.get("source") || "Salone Daily Desk";
 
   const lines = splitTitle(title, 34);
   const startY = lines.length === 1 ? 290 : lines.length === 2 ? 260 : 220;
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     <text x="26" y="34" fill="#FFFFFF" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="22" font-weight="900" text-anchor="middle" letter-spacing="-0.03em">SL</text>
     
     <!-- Publication Name & Tagline -->
-    <text x="68" y="24" fill="#FFFFFF" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="24" font-weight="900" letter-spacing="-0.02em">SLNews</text>
+    <text x="68" y="24" fill="#FFFFFF" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="24" font-weight="900" letter-spacing="-0.02em">Salone Daily</text>
     <text x="68" y="44" fill="#8B949E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="14" font-weight="600">Sierra Leone News &amp; Updates</text>
 
     <!-- Category Pill -->

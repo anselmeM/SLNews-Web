@@ -17,7 +17,7 @@ export interface AppSession {
 }
 
 /**
- * Universal auth() bridge for SLNews.
+ * Universal auth() bridge for Salone Daily.
  * Retrieves the authenticated Better Auth user, ensures the app's own User row
  * exists in Postgres, strictly enforces the owner ADMIN whitelist, and returns
  * { user }. Feature code and server actions keep using this one bridge.
@@ -33,7 +33,7 @@ export async function auth(): Promise<AppSession | null> {
     const email = authUser.email?.trim().toLowerCase() || null;
 
     const name =
-      authUser.name?.trim() || "SLNews User";
+      authUser.name?.trim() || "Salone Daily User";
     const image = authUser.image || null;
 
     const isAdmin = isOwnerOrAdminEmail(email);

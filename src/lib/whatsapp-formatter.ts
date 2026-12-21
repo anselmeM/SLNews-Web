@@ -74,7 +74,7 @@ export function formatArticleWhatsAppDigest(
     : "📍 *Coverage:* Sierra Leone";
 
   const lines: string[] = [
-    "🇸🇱 *SLNews Exclusive*",
+    "🇸🇱 *Salone Daily Exclusive*",
     `📰 *${article.title.trim()}*`,
     "",
   ];
@@ -102,7 +102,7 @@ export function formatBriefingWhatsAppDigest(
 ): string {
   const homeUrl = `${siteUrl.replace(/\/$/, "")}/home`;
   const lines: string[] = [
-    `🇸🇱 *SLNews Daily Briefing* — _${briefing.dateFormatted}_`,
+    `🇸🇱 *Salone Daily Daily Briefing* — _${briefing.dateFormatted}_`,
     briefing.greeting ? `${briefing.greeting}!` : "Good Morning Sierra Leone!",
     "",
   ];

@@ -273,7 +273,7 @@ describe("ensureMobileUser", () => {
     findUser
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(
-        userRow({ id: "cuid_authjs", name: "SLNews User" })
+        userRow({ id: "cuid_authjs", name: "Salone Daily User" })
       );
     updateUser.mockResolvedValueOnce(
       userRow({ id: "cuid_authjs", name: "Probe Reader", image: "https://img" })
@@ -319,7 +319,7 @@ describe("ensureMobileUser", () => {
 
   it("falls back to the neutral name when the Better Auth name is blank", async () => {
     findAuthUser.mockResolvedValueOnce(authUserRow({ name: "   " }));
-    createUser.mockResolvedValueOnce(userRow({ name: "SLNews User" }));
+    createUser.mockResolvedValueOnce(userRow({ name: "Salone Daily User" }));
 
     const result = await resolveMobileUser(
       headers({ authorization: "Bearer probe.jwt.token" })
@@ -327,10 +327,10 @@ describe("ensureMobileUser", () => {
 
     expect(createUser).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ name: "SLNews User" }),
+        data: expect.objectContaining({ name: "Salone Daily User" }),
       })
     );
-    expect(result?.name).toBe("SLNews User");
+    expect(result?.name).toBe("Salone Daily User");
   });
 
   it("returns null when user persistence fails", async () => {

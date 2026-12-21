@@ -4,7 +4,7 @@ import PrivacyPolicyPage, { metadata } from "../page";
 
 describe("PrivacyPolicyPage Component", () => {
   it("exports valid metadata with privacy title", () => {
-    expect(metadata.title).toBe("Privacy Policy | SLNews");
+    expect(metadata.title).toBe("Privacy Policy | Salone Daily");
     expect(metadata.description).toContain("Privacy policy");
   });
 
@@ -16,7 +16,7 @@ describe("PrivacyPolicyPage Component", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/1\. Overview & commitment/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/2\. What the SLNews apps collect/i)
+      screen.getByText(/2\. What the Salone Daily apps collect/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/3\. What the website collects \(web only\)/i)

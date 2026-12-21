@@ -293,7 +293,7 @@ export async function seedDemoCampaign(): Promise<void> {
     data: {
       placement: asDatabasePlacement("feed"),
       adCategory: "other",
-      advertiser: "SLNews Demo",
+      advertiser: "Salone Daily Demo",
       headline: "DEMO CAMPAIGN",
       body: "Inserted from the admin console",
       ctaLabel: "View more",
@@ -315,7 +315,7 @@ export async function sendTestPush(): Promise<void> {
   let result = { sent: 0, failed: 0 };
   try {
     result = await sendNativePush({
-      title: "SLNews test notification",
+      title: "Salone Daily test notification",
       body: "If you can read this, push notifications are working.",
       url: "/",
       category: "test",

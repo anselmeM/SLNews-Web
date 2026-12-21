@@ -26,21 +26,21 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
   ),
-  title: "SLNews | Sierra Leone News",
+  title: "Salone Daily | Sierra Leone News",
   description:
     "Community journalism and global news aggregation for Sierra Leone.",
   manifest: "/manifest.json",
   openGraph: {
-    title: "SLNews | Sierra Leone News",
+    title: "Salone Daily | Sierra Leone News",
     description:
       "Community journalism and global news aggregation for Sierra Leone.",
     type: "website",
-    siteName: "SLNews",
+    siteName: "Salone Daily",
     images: ["/og-image.png"],
   },
   twitter: {
     card: "summary_large_image",
-    title: "SLNews | Sierra Leone News",
+    title: "Salone Daily | Sierra Leone News",
     description:
       "Community journalism and global news aggregation for Sierra Leone.",
     images: ["/og-image.png"],
@@ -103,7 +103,7 @@ export default async function RootLayout({
             name="apple-mobile-web-app-status-bar-style"
             content="black-translucent"
           />
-          <meta name="apple-mobile-web-app-title" content="SLNews" />
+          <meta name="apple-mobile-web-app-title" content="Salone Daily" />
         </head>
         <body
           className="bg-surface text-on-surface font-body-md min-h-screen"

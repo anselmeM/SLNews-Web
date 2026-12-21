@@ -11,7 +11,7 @@ import {
 const record = (over: Partial<InboxRecord> = {}): InboxRecord => ({
   id: "rec-1",
   title: "Breaking News",
-  body: "3 new articles on SLNews.",
+  body: "3 new articles on Salone Daily.",
   url: "/",
   category: "breaking",
   createdAt: 1_000,
@@ -41,7 +41,7 @@ describe("toAppNotification", () => {
     expect(mapped).toMatchObject({
       id: "rec-1",
       title: "Breaking News",
-      body: "3 new articles on SLNews.",
+      body: "3 new articles on Salone Daily.",
       url: "/",
       category: "breaking",
       createdAt: 1_000,

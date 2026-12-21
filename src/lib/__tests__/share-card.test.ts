@@ -16,7 +16,7 @@ describe("Social Share Card API", () => {
     expect(svg).toContain("Bank of Sierra Leone");
     expect(svg).toContain("ECONOMY");
     expect(svg).toContain("Awoko");
-    expect(svg).toContain("SLNews");
+    expect(svg).toContain("Salone Daily");
   });
 
   it("handles fallback defaults when parameters are omitted", async () => {
@@ -25,7 +25,7 @@ describe("Social Share Card API", () => {
 
     expect(res.status).toBe(200);
     const svg = await res.text();
-    expect(svg).toContain("SLNews");
+    expect(svg).toContain("Salone Daily");
     expect(svg).toContain("SIERRA LEONE");
   });
 });

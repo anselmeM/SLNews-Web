@@ -3,11 +3,7 @@
 import Link from "next/link";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { trackCustomMetaEvent } from "@/lib/meta-pixel";
-
-// Overridable with NEXT_PUBLIC_PLAY_STORE_URL once the listing is live. The package id
-// must match the Android app (com.slnews.mobile), not the website host.
-const PLAY_STORE_FALLBACK =
-  "https://play.google.com/store/apps/details?id=com.slnews.mobile";
+import { getStoreLinks } from "@/lib/store-links";
 
 /**
  * Conversion actions for the /download ad landing page. The primary action
@@ -16,8 +12,7 @@ const PLAY_STORE_FALLBACK =
  */
 export default function DownloadCTA() {
   const { isStandalone, isInstalled, promptInstall } = usePWAInstall();
-  const playStoreUrl =
-    process.env.NEXT_PUBLIC_PLAY_STORE_URL || PLAY_STORE_FALLBACK;
+  const { play: playStoreUrl } = getStoreLinks();
   const installed = isStandalone || isInstalled;
 
   if (installed) {
@@ -25,13 +20,13 @@ export default function DownloadCTA() {
       <div className="flex flex-col sm:flex-row items-center gap-3 justify-center">
         <span className="inline-flex items-center gap-2 font-semibold text-on-primary">
           <span className="material-symbols-outlined">check_circle</span>
-          SLNews is installed on this device
+          Salone Daily is installed on this device
         </span>
         <Link
           href="/"
           className="inline-flex items-center gap-2 bg-on-primary text-primary font-bold px-5 py-3 rounded-full hover:opacity-90 transition-opacity"
         >
-          Open SLNews
+          Open Salone Daily
           <span className="material-symbols-outlined text-[18px]">
             arrow_forward
           </span>

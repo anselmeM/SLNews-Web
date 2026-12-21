@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Android TWA Build Helper for SLNews
+ * Android TWA Build Helper for Salone Daily
  *
  * Checks prerequisites (JDK 17, Android SDK, Keystore),
  * displays Digital Asset Links SHA-256 fingerprint, and
@@ -18,7 +18,7 @@ const keystorePath = path.join(androidDir, "android.keystore");
 const assetLinksPath = path.join(rootDir, "public", ".well-known", "assetlinks.json");
 
 console.log("=========================================");
-console.log("  SLNews: Android TWA Packaging Helper   ");
+console.log("  Salone Daily: Android TWA Packaging Helper   ");
 console.log("=========================================\n");
 
 // 1. Check JDK

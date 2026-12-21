@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | SLNews",
+  title: "Privacy Policy | Salone Daily",
   description:
-    "Privacy policy for the SLNews Android and iOS apps and the SLNews website: what we collect, what we do not, and how to delete your account.",
+    "Privacy policy for the Salone Daily Android and iOS apps and the Salone Daily website: what we collect, what we do not, and how to delete your account.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -21,7 +21,7 @@ export default function PrivacyPolicyPage() {
           Privacy Policy
         </h1>
         <p className="text-xs text-on-surface-variant">
-          Last updated: October 2026 · Covers the SLNews Android and iOS apps
+          Last updated: October 2026 · Covers the Salone Daily Android and iOS apps
           and this website
         </p>
       </div>
@@ -35,10 +35,10 @@ export default function PrivacyPolicyPage() {
             1. Overview &amp; commitment
           </h2>
           <p>
-            <strong>SLNews</strong> (&quot;we&quot;, &quot;our&quot;, or
+            <strong>Salone Daily</strong> (&quot;we&quot;, &quot;our&quot;, or
             &quot;us&quot;) publishes news aggregation, local coverage and
             market information for Sierra Leone and its diaspora. Our main
-            product is now the <strong>SLNews app for Android and iOS</strong>,
+            product is now the <strong>Salone Daily app for Android and iOS</strong>,
             built with Flutter. This website remains the companion site and the
             backend that feeds the app.
           </p>
@@ -54,7 +54,7 @@ export default function PrivacyPolicyPage() {
             <span className="material-symbols-outlined text-primary text-xl">
               phone_android
             </span>
-            2. What the SLNews apps collect
+            2. What the Salone Daily apps collect
           </h2>
           <ul className="list-disc list-inside space-y-2">
             <li>
@@ -101,7 +101,7 @@ export default function PrivacyPolicyPage() {
             <li>
               <strong>&quot;Read original&quot; pages:</strong> when you tap
               Read original, the publisher&apos;s article opens in an in-app
-              browser view inside SLNews. That view does not share your SLNews
+              browser view inside Salone Daily. That view does not share your Salone Daily
               sign-in, but while the page is open the publisher may set its own
               cookies or use its own trackers under its own privacy policy. We
               do not receive or store that data.
@@ -241,7 +241,7 @@ export default function PrivacyPolicyPage() {
           <p className="mt-2">You can at any time:</p>
           <ul className="list-disc list-inside space-y-2 mt-2">
             <li>
-              <strong>Delete your account</strong> in the app (Settings → SLNews
+              <strong>Delete your account</strong> in the app (Settings → Salone Daily
               account → Delete account), on the{" "}
               <Link
                 href="/delete-account"
@@ -280,7 +280,7 @@ export default function PrivacyPolicyPage() {
             7. Children
           </h2>
           <p>
-            SLNews is not directed to children under 13 and we do not knowingly
+            Salone Daily is not directed to children under 13 and we do not knowingly
             collect their personal data. If you believe a child has created an
             account, contact us and we will delete it.
           </p>
@@ -331,7 +331,7 @@ export default function PrivacyPolicyPage() {
           </p>
           <div className="mt-3 p-3 bg-surface-container rounded-2xl text-xs space-y-1">
             <p>
-              <strong>SLNews Privacy &amp; Data Protection Team</strong>
+              <strong>Salone Daily Privacy &amp; Data Protection Team</strong>
             </p>
             <p>
               Email:{" "}

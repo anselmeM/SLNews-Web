@@ -1,6 +1,9 @@
+import { fileURLToPath } from "node:url";
 import path from "path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
 // The suite runs as two vitest projects, split by environment.
 //
@@ -28,7 +31,7 @@ const shared = {
   plugins: [react()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(projectRoot, "./src"),
     },
   },
 };
@@ -82,6 +85,11 @@ export default defineConfig({
         test: {
           name: "dom",
           environment: "jsdom",
+          environmentOptions: {
+            jsdom: {
+              url: "http://localhost/",
+            },
+          },
           globals: true,
           setupFiles: ["./vitest.setup.ts"],
           include: ["src/**/*.test.tsx", ...DOM_TESTS],

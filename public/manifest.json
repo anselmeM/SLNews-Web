@@ -1,6 +1,6 @@
 {
-  "name": "SLNews - Sierra Leone News",
-  "short_name": "SLNews",
+  "name": "Salone Daily - Sierra Leone News",
+  "short_name": "Salone Daily",
   "description": "Community journalism and news aggregation for Sierra Leone.",
   "start_url": "/",
   "scope": "/",
@@ -44,11 +44,32 @@
   ],
   "screenshots": [
     {
-      "src": "/screenshots/home-light.png",
-      "sizes": "540x960",
-      "type": "image/png",
+      "src": "/marketing/app-for-you.jpg",
+      "sizes": "769x1568",
+      "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Home feed with Sierra Leone news"
+      "label": "Daily briefing and For You feed in the Salone Daily app"
+    },
+    {
+      "src": "/marketing/app-news.jpg",
+      "sizes": "769x1568",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Top stories in the Salone Daily app"
+    },
+    {
+      "src": "/marketing/app-sports.jpg",
+      "sizes": "769x1568",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Sports scores and standings in the Salone Daily app"
+    },
+    {
+      "src": "/marketing/app-following.jpg",
+      "sizes": "769x1568",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Following teams and topics in the Salone Daily app"
     }
   ]
 }

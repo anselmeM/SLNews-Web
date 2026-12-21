@@ -5,12 +5,12 @@ import DownloadCTA from "./_components/DownloadCTA";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
-  title: "Download SLNews | Sierra Leone News, Live Rates & Offline Reading",
+  title: "Download Salone Daily | Sierra Leone News, Live Rates & Offline Reading",
   description:
-    "Install SLNews — fast Sierra Leone breaking news, daily USD/Leone exchange rates, fuel prices, and offline reading. Under 3MB, built for Orange and Africell networks.",
+    "Install Salone Daily — fast Sierra Leone breaking news, daily USD/Leone exchange rates, fuel prices, and offline reading. Under 3MB, built for Orange and Africell networks.",
   alternates: { canonical: siteUrl("/download") },
   openGraph: {
-    title: "Download SLNews | Sierra Leone News & Live Rates",
+    title: "Download Salone Daily | Sierra Leone News & Live Rates",
     description:
       "Breaking news, daily USD/Leone rates, fuel prices, and offline reading — in an app under 3MB.",
     url: siteUrl("/download"),
@@ -50,19 +50,19 @@ const STEPS = [
   {
     n: "2",
     title: "Confirm",
-    body: "Accept the prompt — SLNews is saved to your home screen in seconds.",
+    body: "Accept the prompt — Salone Daily is saved to your home screen in seconds.",
   },
   {
     n: "3",
     title: "Open anytime",
-    body: "Launch SLNews like any app and read even when your data runs low.",
+    body: "Launch Salone Daily like any app and read even when your data runs low.",
   },
 ];
 
 const FAQS = [
   {
     q: "Do I need to pay or create an account?",
-    a: "No. SLNews is free to read and installing it costs nothing. An account is only needed to save bookmarks or post notices.",
+    a: "No. Salone Daily is free to read and installing it costs nothing. An account is only needed to save bookmarks or post notices.",
   },
   {
     q: "How much space does it take?",
@@ -70,7 +70,7 @@ const FAQS = [
   },
   {
     q: "Will it work on my phone?",
-    a: "Yes — SLNews installs on any modern Android or iPhone browser, and a Google Play version is available for Android.",
+    a: "Yes — Salone Daily installs on any modern Android or iPhone browser, and a Google Play version is available for Android.",
   },
 ];
 
@@ -79,7 +79,7 @@ export default async function DownloadPage() {
   const appJsonLd = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    name: "SLNews",
+    name: "Salone Daily",
     applicationCategory: "NewsApplication",
     operatingSystem: "Android, Web",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -102,7 +102,7 @@ export default async function DownloadPage() {
           Free · Under 3MB · Works offline
         </span>
         <h1 className="text-3xl md:text-4xl font-black leading-tight mb-3">
-          SLNews, built for Sierra Leone&apos;s networks
+          Salone Daily, built for Sierra Leone&apos;s networks
         </h1>
         <p className="text-primary-container max-w-xl mx-auto mb-7">
           Breaking news, live USD/Leone rates, fuel prices, and community
@@ -118,7 +118,7 @@ export default async function DownloadPage() {
       {/* Value props */}
       <section className="mb-12">
         <h2 className="text-2xl font-bold text-on-surface text-center mb-6">
-          Why install SLNews?
+          Why install Salone Daily?
         </h2>
         <div className="grid sm:grid-cols-2 gap-4">
           {VALUE_PROPS.map((v) => (
@@ -193,7 +193,7 @@ export default async function DownloadPage() {
       <p className="text-center text-sm text-on-surface-variant mb-8">
         Prefer the browser?{" "}
         <Link href="/" className="text-primary font-semibold hover:underline">
-          Continue to SLNews →
+          Continue to Salone Daily →
         </Link>
       </p>
     </div>

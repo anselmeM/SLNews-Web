@@ -108,7 +108,7 @@ describe("GET /api/cron/sync", () => {
     expect(body.count).toBe(2);
     expect(push).toHaveBeenCalledWith(
       "Breaking News",
-      "2 new articles on SLNews. Tap to read.",
+      "2 new articles on Salone Daily. Tap to read.",
       "/",
       // Phones get the broadcast on its FCM topic, not a token fan-out.
       { category: "breaking", targets: ["breaking"] }

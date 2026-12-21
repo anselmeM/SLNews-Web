@@ -29,7 +29,7 @@ export function formatMorningBriefingPayload(
 
   const body = `${leadTitle}${
     moreCount > 0 ? ` (+${moreCount} stories)` : ""
-  } — ${digest.totalReadTimeMinutes || 3} min read on SLNews.`;
+  } — ${digest.totalReadTimeMinutes || 3} min read on Salone Daily.`;
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
