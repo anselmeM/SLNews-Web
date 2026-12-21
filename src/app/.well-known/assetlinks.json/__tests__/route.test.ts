@@ -32,7 +32,7 @@ describe("GET /.well-known/assetlinks.json", () => {
       "delegate_permission/common.handle_all_urls",
     ]);
     expect(body[0].target.namespace).toBe("android_app");
-    expect(body[0].target.package_name).toBe("com.slnews.mobile");
+    expect(body[0].target.package_name).toBe("com.salonedaily.app");
     expect(body[0].target.sha256_cert_fingerprints).toEqual([UPLOAD]);
   });
 

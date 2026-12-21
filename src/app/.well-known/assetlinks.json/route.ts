@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
  * The app-side checklist lives in `docs/APP-LINKS.md`.
  */
 
-const PACKAGE_NAME = "com.slnews.mobile";
+const PACKAGE_NAME = "com.salonedaily.app";
 
 /** SHA-256 of the upload key used by CI and local release builds. */
 const UPLOAD_KEY_FINGERPRINT =
