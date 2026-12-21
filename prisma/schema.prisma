@@ -423,10 +423,15 @@ model MobileDevice {
 /// seeded `AdUnit`, so the app renders both with one widget.
 model Sponsorship {
   id                 String    @id @default(cuid())
-  /// Ad surface: feed | sports_stream | article_end. Validated by the shared
-  /// placement list in code; kept as text so db push cannot require a destructive
-  /// enum cast on existing rows.
+  /// Ad surface: feed | news_stream | sports_stream | article_end. Validated by
+  /// the shared placement list in code; kept as text so db push cannot require a
+  /// destructive enum cast on existing rows. `feed` is For You, `news_stream` is
+  /// the separate News surface.
   placement          String
+  /// Ad policy category, allow-listed in `src/lib/sponsorship-policy.ts`.
+  /// Nullable only for rows created before the policy existed; the API and admin
+  /// form require a category for every new or edited campaign.
+  adCategory         String?
   advertiser         String
   headline           String
   body               String
@@ -483,10 +488,15 @@ model SponsorshipEvent {
   id            String      @id
   sponsorshipId String
   type          String
+  /// HMAC-SHA256 of the app's anonymous install id (never the raw id). Null for
+  /// legacy events and events posted without an install id; indexed so the
+  /// report can count unique reach per campaign over a date range.
+  installIdHash String?
   createdAt     DateTime    @default(now())
   sponsorship   Sponsorship @relation(fields: [sponsorshipId], references: [id], onDelete: Cascade)
 
   @@index([sponsorshipId, createdAt])
+  @@index([sponsorshipId, installIdHash])
   @@index([createdAt])
 }
 
@@ -500,4 +510,85 @@ model AdminAuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// Better Auth identity tables. These are intentionally separate from the
+// Auth.js-era User/Account/Session tables above: the app's User row owns all
+// reader data and is matched by email in src/auth.ts. Better Auth generates the
+// ids and owns sessions/credential accounts; deleting a BetterAuthUser cascades
+// its sessions, accounts and (via the account-deletion route) the app User row.
+model BetterAuthUser {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions BetterAuthSession[]
+  accounts BetterAuthAccount[]
+
+  @@map("BetterAuthUser")
+}
+
+model BetterAuthSession {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user BetterAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("BetterAuthSession")
+}
+
+model BetterAuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user BetterAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("BetterAuthAccount")
+}
+
+model BetterAuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("BetterAuthVerification")
+}
+
+model BetterAuthJwks {
+  id         String    @id
+  publicKey  String
+  privateKey String
+  createdAt  DateTime
+  expiresAt  DateTime?
+  alg        String?
+  crv        String?
+
+  @@map("BetterAuthJwks")
 }

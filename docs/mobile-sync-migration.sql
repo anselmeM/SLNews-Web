@@ -167,12 +167,29 @@ CREATE TABLE IF NOT EXISTS "Sponsorship" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS "Sponsorship_placement_active_startsAt_endsAt_idx"
-  ON "Sponsorship" ("placement", "active", "startsAt", "endsAt");
+-- The old narrower index was superseded by the schema's four-column index.
+-- The deploy guard used to recreate it on every deploy after the drop migration,
+-- causing permanent Prisma drift; drop it instead. The canonical index is
+-- created by the Prisma migration chain.
+DROP INDEX IF EXISTS "Sponsorship_placement_active_startsAt_endsAt_idx";
 
 -- Sponsorship counters (additive; measured by the public event endpoint).
 ALTER TABLE "Sponsorship" ADD COLUMN IF NOT EXISTS "impressions" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "Sponsorship" ADD COLUMN IF NOT EXISTS "taps" INTEGER NOT NULL DEFAULT 0;
+
+-- Sponsorship ad policy + anonymous reach (additive). The Prisma migration
+-- 20261123150000_sponsorship_reach_and_policy is the canonical DDL; these
+-- guarded copies keep a deploy that runs before `prisma migrate deploy` from
+-- reaching code that writes the new columns. They are no-ops afterwards.
+ALTER TABLE "Sponsorship" ADD COLUMN IF NOT EXISTS "adCategory" TEXT;
+DO $$
+BEGIN
+  IF to_regclass('"SponsorshipEvent"') IS NOT NULL THEN
+    ALTER TABLE "SponsorshipEvent" ADD COLUMN IF NOT EXISTS "installIdHash" TEXT;
+    CREATE INDEX IF NOT EXISTS "SponsorshipEvent_sponsorshipId_installIdHash_idx"
+      ON "SponsorshipEvent" ("sponsorshipId", "installIdHash");
+  END IF;
+END $$;
 
 -- Article.publisher (additive): the outlet a scraped story came from. The follow
 -- digest addresses newspapers by publisher id; host inference misses outlets

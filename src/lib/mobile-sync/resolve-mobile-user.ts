@@ -1,20 +1,26 @@
 /**
  * Resolving the sync caller to a Postgres `User.id`.
  *
- * Two callers reach these routes: the Flutter app, which has no cookies and
- * sends `Authorization: Bearer <clerk session JWT>`, and web-originated calls on
- * a cookie session. Both end up in the same place — the Clerk user id, with the
- * `User` row ensured to exist, because a reader can install the app, sign in and
- * sync before ever opening the website.
+ * Mobile clients send `Authorization: Bearer <Better Auth JWT>` minted by
+ * `/api/auth/token`; web-originated calls use the Better Auth cookie session.
+ * The JWT is verified against the Better Auth JWKS endpoint (issuer and
+ * audience are the configured BETTER_AUTH_URL), then the auth user row is read
+ * by its `sub`. The app User row is ensured separately because a reader can
+ * install the app, sign in and sync before ever opening the website.
  */
-import { verifyToken } from "@clerk/backend";
-import { auth as cookieAuth, currentUser } from "@clerk/nextjs/server";
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
+import { auth as betterAuth } from "@/lib/auth";
 import { isOwnerOrAdminEmail } from "@/lib/auth-callbacks";
 import { db } from "@/lib/db";
 
 export interface MobileUser {
-  /** `User.id` in Postgres — which is the Clerk user id for new rows. */
+  /**
+   * `User.id` in Postgres. For newly created rows this equals the Better Auth
+   * user id; a legacy/seed User matched by email keeps its existing id.
+   */
   id: string;
+  /** Better Auth user id when it differs from the app User id. */
+  authUserId?: string;
   email: string | null;
   name: string | null;
   image: string | null;
@@ -22,33 +28,35 @@ export interface MobileUser {
 }
 
 interface Identity {
-  /** Clerk user id (`user_…`). */
-  clerkUserId: string;
+  authUserId: string;
   email: string | null;
   name: string;
   image: string | null;
 }
 
+interface StoredUser {
+  id: string;
+  email: string | null;
+  name: string | null;
+  image: string | null;
+  role: string;
+}
+
 const BEARER_PREFIX = "bearer ";
-const CLERK_API_BASE = "https://api.clerk.com/v1";
-/** A slow Clerk response must never hold the sync route open. */
-const CLERK_PROFILE_TIMEOUT_MS = 3_500;
 /**
  * The literal this resolver stores when it has no usable name. It is also the
  * marker the backfill treats as "unset": a row carrying it may be updated from
- * Clerk, while any other stored name is a value the reader (or the web app) set.
+ * Better Auth, while any other stored name is a value the reader (or the web
+ * app) set.
  */
 const FALLBACK_NAME = "SLNews User";
 
 /**
- * Extracts the token from an `Authorization` header. A bare token (no scheme) is
- * accepted too: some clients send the JWT unwrapped, and rejecting it would be a
- * gratuitous 401 — but any other scheme (`Basic`, `Negotiate`) is not a session
- * token, so it is treated as "no bearer" and falls back to the cookie session.
+ * Extracts the token from an `Authorization` header. A bare token (no scheme)
+ * is accepted too: some clients send the JWT unwrapped. Any other scheme is
+ * treated as "no bearer" and falls back to the cookie session.
  */
-export function readBearerToken(
-  header: string | null | undefined
-): string | null {
+export function readBearerToken(header: string | null | undefined): string | null {
   if (!header) return null;
   const value = header.trim();
   if (value.length === 0) return null;
@@ -61,49 +69,22 @@ export function readBearerToken(
   return value.includes(" ") ? null : value;
 }
 
-function authorizedParties(): string[] | undefined {
-  const raw = process.env.CLERK_AUTHORIZED_PARTIES;
-  if (!raw) return undefined;
-  const parties = raw
-    .split(",")
-    .map((party) => party.trim())
-    .filter(Boolean);
-  return parties.length > 0 ? parties : undefined;
+function normalizedBaseUrl(): string | null {
+  const raw = process.env.BETTER_AUTH_URL?.trim();
+  if (!raw) return null;
+  return raw.replace(/\/+$/, "");
 }
 
-function clerkUserIdFromClaims(
-  payload: Record<string, unknown>
-): string | null {
-  const candidates = [payload.sub, payload.userId, payload.user_id];
-  for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate.length > 0) return candidate;
+let cachedJwks: { baseUrl: string; key: JWTVerifyGetKey } | null = null;
+
+function remoteJwks(baseUrl: string): JWTVerifyGetKey {
+  if (cachedJwks?.baseUrl !== baseUrl) {
+    cachedJwks = {
+      baseUrl,
+      key: createRemoteJWKSet(new URL(`${baseUrl}/api/auth/jwks`)),
+    };
   }
-  return null;
-}
-
-function displayName(payload: Record<string, unknown>): string {
-  const given =
-    typeof payload.given_name === "string" ? payload.given_name : "";
-  const family =
-    typeof payload.family_name === "string" ? payload.family_name : "";
-  const full = [given, family].filter(Boolean).join(" ");
-  if (full) return full;
-  if (typeof payload.name === "string" && payload.name) return payload.name;
-  if (typeof payload.username === "string" && payload.username)
-    return payload.username;
-  return FALLBACK_NAME;
-}
-
-function primaryEmail(payload: Record<string, unknown>): string | null {
-  if (typeof payload.email === "string" && payload.email.includes("@"))
-    return payload.email;
-  if (
-    typeof payload.email_address === "string" &&
-    payload.email_address.includes("@")
-  ) {
-    return payload.email_address;
-  }
-  return null;
+  return cachedJwks.key;
 }
 
 function hasRealEmail(email: string | null | undefined): boolean {
@@ -119,138 +100,15 @@ function isUsableName(name: string | null | undefined): boolean {
   );
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-/** `primary_email_address_id`, else the first address Clerk returns. */
-function profileEmail(payload: Record<string, unknown>): string | null {
-  const addresses = Array.isArray(payload.email_addresses)
-    ? payload.email_addresses
-        .map(asRecord)
-        .filter((entry): entry is Record<string, unknown> => !!entry)
-    : [];
-  const primaryId =
-    typeof payload.primary_email_address_id === "string"
-      ? payload.primary_email_address_id
-      : null;
-  const preferred = primaryId
-    ? addresses.find((entry) => entry.id === primaryId)
-    : undefined;
-  const chosen = preferred ?? addresses[0];
-  return typeof chosen?.email_address === "string"
-    ? chosen.email_address
-    : null;
-}
-
-/** `first_name` + `last_name`, else `username`, else nothing usable. */
-function profileName(payload: Record<string, unknown>): string | null {
-  const given =
-    typeof payload.first_name === "string" ? payload.first_name.trim() : "";
-  const family =
-    typeof payload.last_name === "string" ? payload.last_name.trim() : "";
-  const full = [given, family].filter(Boolean).join(" ");
-  if (full) return full;
-  const username =
-    typeof payload.username === "string" ? payload.username.trim() : "";
-  return username || null;
-}
-
-interface ClerkProfile {
-  email: string | null;
-  name: string | null;
-}
-
-/**
- * One `GET /v1/users/{sub}` for a token whose claims carry no email or name.
- *
- * Mobile session tokens are deliberately thin — Clerk trusts them for `sub` and
- * not much else — so the claims alone cannot fill the `User` row. This is the
- * only place that reads the Backend API for identity, and it is fail-open: a
- * missing secret, a timeout, a non-2xx answer or unparseable JSON all return
- * `null`, and the caller keeps the claims. Sync must never fail because this
- * enrichment failed.
- *
- * The warning is non-secret on purpose: no token, no URL containing the key,
- * no response body — just the failure class.
- */
-async function fetchClerkProfile(
-  clerkUserId: string
-): Promise<ClerkProfile | null> {
-  const secretKey = process.env.CLERK_SECRET_KEY;
-  if (!secretKey) {
-    console.warn(
-      "mobile-sync: CLERK_SECRET_KEY is unset; keeping the thin token claims"
-    );
-    return null;
-  }
-
-  try {
-    const response = await fetch(
-      `${CLERK_API_BASE}/users/${encodeURIComponent(clerkUserId)}`,
-      {
-        headers: { Authorization: `Bearer ${secretKey}` },
-        signal: AbortSignal.timeout(CLERK_PROFILE_TIMEOUT_MS),
-      }
-    );
-    if (!response.ok) {
-      console.warn(
-        `mobile-sync: Clerk user lookup answered ${response.status}; keeping the thin token claims`
-      );
-      return null;
-    }
-
-    const payload = asRecord(await response.json());
-    if (!payload) return null;
-    return { email: profileEmail(payload), name: profileName(payload) };
-  } catch (error) {
-    const reason = error instanceof Error ? error.name : "unknown error";
-    console.warn(
-      `mobile-sync: Clerk user lookup failed (${reason}); keeping the thin token claims`
-    );
-    return null;
-  }
-}
-
-/**
- * Enriches a claim-derived identity only when it is thin AND the stored row has
- * no address yet. The second half is the idempotency guard: the first sync that
- * succeeds backfills a real email, so every later thin token skips the API call
- * instead of paying for a lookup on every request (and instead of retrying
- * forever for a Clerk user who simply has no display name).
- */
-async function resolveStoredIdentity(
-  identity: Identity,
-  storedEmail: string | null
-): Promise<Identity> {
-  if (hasRealEmail(identity.email) && isUsableName(identity.name))
-    return identity;
-  if (hasRealEmail(storedEmail)) return identity;
-
-  const profile = await fetchClerkProfile(identity.clerkUserId);
-  if (!profile) return identity;
-
-  return {
-    ...identity,
-    email: profile.email ?? identity.email,
-    name: profile.name ?? identity.name,
-  };
-}
-
-interface StoredUser {
-  id: string;
-  email: string | null;
-  name: string | null;
-  image: string | null;
-  role: string;
+function normalizeEmail(email: string | null): string | null {
+  const trimmed = email?.toLowerCase().trim();
+  return trimmed ? trimmed : null;
 }
 
 /**
  * The only fields this resolver may write: an email that is missing and a name
  * that is missing or still the fallback. A name a reader chose on the web is
- * never replaced by a token claim or a Clerk profile.
+ * never replaced by the Better Auth profile.
  */
 function identityBackfill(
   row: Pick<StoredUser, "email" | "name">,
@@ -259,8 +117,9 @@ function identityBackfill(
   const data: { email?: string; name?: string; image?: string } = {};
   const email = normalizeEmail(identity.email);
   if (email && !hasRealEmail(row.email)) data.email = email;
-  if (isUsableName(identity.name) && !isUsableName(row.name))
+  if (isUsableName(identity.name) && !isUsableName(row.name)) {
     data.name = identity.name;
+  }
   return data;
 }
 
@@ -281,38 +140,39 @@ async function backfillStoredUser(
 }
 
 /**
- * Verifies a bearer session token. Every failure — malformed JWT, bad signature,
- * expired, wrong authorized party, missing secret — is a `null`, never a throw:
- * an unverifiable token means "not signed in", which the route answers with 401.
- *
- * `@clerk/backend` v3 **resolves with the claims and throws on failure** (the
- * older `{ data, errors }` result shape was removed). Verified against the
- * installed 3.17.1: a malformed token throws `_TokenVerificationError` with
- * `reason: 'token-invalid'`. Reading `.data` off the result — as this did before
- * the browser-free end-to-end check caught it — makes every valid token look
- * unverifiable and 401s every sync call.
+ * Verifies a Better Auth JWT against the JWKS endpoint and reads the profile
+ * from the Better Auth user table. Every failure — malformed token, bad
+ * signature, expired, wrong issuer/audience, missing config or a deleted user
+ * — is `null`, never a throw: an unverifiable token means "not signed in".
  */
 export async function resolveBearerIdentity(
   token: string
 ): Promise<Identity | null> {
-  const secretKey = process.env.CLERK_SECRET_KEY;
-  if (!secretKey) return null;
+  const baseUrl = normalizedBaseUrl();
+  if (!baseUrl) return null;
 
   try {
-    const parties = authorizedParties();
-    const claims = (await verifyToken(token, {
-      secretKey,
-      ...(parties ? { authorizedParties: parties } : {}),
-    })) as unknown as Record<string, unknown>;
+    const { payload } = await jwtVerify(token, remoteJwks(baseUrl), {
+      issuer: baseUrl,
+      audience: baseUrl,
+    });
+    const authUserId =
+      typeof payload.sub === "string" && payload.sub.length > 0
+        ? payload.sub
+        : null;
+    if (!authUserId) return null;
 
-    const clerkUserId = clerkUserIdFromClaims(claims);
-    if (!clerkUserId) return null;
+    const user = await db.betterAuthUser.findUnique({
+      where: { id: authUserId },
+      select: { id: true, name: true, email: true, image: true },
+    });
+    if (!user) return null;
 
     return {
-      clerkUserId,
-      email: primaryEmail(claims),
-      name: displayName(claims),
-      image: typeof claims.picture === "string" ? claims.picture : null,
+      authUserId: user.id,
+      email: user.email ?? null,
+      name: isUsableName(user.name) ? user.name!.trim() : FALLBACK_NAME,
+      image: user.image ?? null,
     };
   } catch {
     return null;
@@ -320,97 +180,63 @@ export async function resolveBearerIdentity(
 }
 
 /**
- * The cookie-session half of the mobile contract.
- *
- * `currentUser()` is preferred because it carries the profile fields needed to
- * create a `User` row on first sync, and because it is the same call the rest of
- * the app's `auth()` bridge already pays for. When it is unavailable — an
- * OAuth-only account with no email, for instance — the session id alone is
- * enough: the row is looked up by id, and only a brand-new user with no email
- * needs the extra fields.
+ * Cookie-session half of the mobile contract. Better Auth validates its own
+ * signed session cookie and returns the user; server components/actions use the
+ * same `auth.api.getSession` call in `src/auth.ts`.
  */
-export async function resolveSessionIdentity(): Promise<Identity | null> {
+export async function resolveSessionIdentity(
+  headers: Headers
+): Promise<Identity | null> {
   try {
-    const user = await currentUser();
-    if (user) {
-      const email =
-        user.emailAddresses.find(
-          (entry) => entry.id === user.primaryEmailAddressId
-        )?.emailAddress ??
-        user.emailAddresses[0]?.emailAddress ??
-        null;
-      const name =
-        [user.firstName, user.lastName].filter(Boolean).join(" ") ||
-        user.username ||
-        FALLBACK_NAME;
-      return {
-        clerkUserId: user.id,
-        email,
-        name,
-        image: user.imageUrl || null,
-      };
-    }
-
-    const session = await cookieAuth();
-    if (!session.userId) return null;
+    const session = await betterAuth.api.getSession({ headers });
+    if (!session?.user) return null;
     return {
-      clerkUserId: session.userId,
-      email: null,
-      name: FALLBACK_NAME,
-      image: null,
+      authUserId: session.user.id,
+      email: session.user.email ?? null,
+      name: isUsableName(session.user.name)
+        ? session.user.name.trim()
+        : FALLBACK_NAME,
+      image: session.user.image ?? null,
     };
   } catch {
     return null;
   }
 }
 
-function normalizeEmail(email: string | null): string | null {
-  const trimmed = email?.toLowerCase().trim();
-  return trimmed ? trimmed : null;
-}
-
 /**
- * Finds or creates the Postgres row for a Clerk identity.
+ * Finds or creates the app's Postgres User row for a verified identity.
  *
- * The email branch matters: a reader whose account predates this Clerk project
- * (Auth.js era) has a cuid `User.id` and a unique email. Creating a row keyed by
- * the Clerk id would violate `User.email @unique`, so the existing row is reused
- * and the sync rows hang off its id.
- *
- * A thin identity (no email, or only the `"SLNews User"` placeholder name) is
- * enriched from the Clerk Backend API once, but only while the stored row has no
- * real email — see `resolveStoredIdentity`. Everything here is fail-open: a
- * failed lookup still creates/updates the row from the claims.
+ * The email branch matters: a reader whose app User row predates Better Auth
+ * (or a seed/admin row) has a cuid id and a unique email. Creating a second row
+ * keyed by the auth id would violate `User.email @unique`, so the existing row
+ * is reused and the sync rows hang off its id.
  */
 export async function ensureMobileUser(
   identity: Identity
 ): Promise<MobileUser | null> {
   try {
     const byId = await db.user.findUnique({
-      where: { id: identity.clerkUserId },
+      where: { id: identity.authUserId },
     });
     if (byId) {
-      const resolved = await resolveStoredIdentity(identity, byId.email);
-      const data = identityBackfill(byId, resolved);
-      if (Object.keys(data).length === 0) return toMobileUser(byId, resolved);
+      const data = identityBackfill(byId, identity);
+      if (Object.keys(data).length === 0) return toMobileUser(byId, identity);
 
       const updated = await backfillStoredUser(byId.id, data);
-      return toMobileUser(updated ?? byId, resolved);
+      return toMobileUser(updated ?? byId, identity);
     }
 
-    const resolved = await resolveStoredIdentity(identity, null);
-    const email = normalizeEmail(resolved.email);
-
+    const email = normalizeEmail(identity.email);
     if (email) {
       const byEmail = await db.user.findUnique({ where: { email } });
       if (byEmail) {
-        const data = identityBackfill(byEmail, resolved);
-        if (resolved.image) data.image = resolved.image;
+        const data = identityBackfill(byEmail, identity);
+        if (identity.image) data.image = identity.image;
         const updated =
           Object.keys(data).length > 0
             ? await backfillStoredUser(byEmail.id, data)
             : null;
-        return toMobileUser(updated ?? byEmail, resolved);
+        return toMobileUser(updated ?? byEmail, identity);
       }
     }
 
@@ -419,14 +245,14 @@ export async function ensureMobileUser(
     const isAdmin = isOwnerOrAdminEmail(email);
     const created = await db.user.create({
       data: {
-        id: identity.clerkUserId,
+        id: identity.authUserId,
         email,
-        name: resolved.name,
-        image: resolved.image,
+        name: identity.name,
+        image: identity.image,
         role: isAdmin ? "ADMIN" : "USER",
       },
     });
-    return toMobileUser(created, resolved);
+    return toMobileUser(created, identity);
   } catch {
     return null;
   }
@@ -451,6 +277,7 @@ function toMobileUser(
       : (row.role as MobileUser["role"]);
   return {
     id: row.id,
+    authUserId: identity.authUserId,
     email: row.email,
     name: row.name ?? identity.name,
     image: row.image,
@@ -460,8 +287,8 @@ function toMobileUser(
 
 /**
  * Resolves a request to a Postgres user id: bearer token first, cookie session
- * second. Returns `null` when neither yields a user — an unverifiable token never
- * throws, so the route can answer 401 without a try/catch of its own.
+ * second. Returns `null` when neither yields a user — an unverifiable token
+ * never throws, so the route can answer 401 without a try/catch of its own.
  *
  * A `Bearer` header wins even when the token is invalid: a client that sent a
  * token believes it is that user, so falling back to the cookie session would
@@ -479,13 +306,13 @@ export async function resolveMobileUser(
     return identity ? ensureMobileUser(identity) : null;
   }
 
-  const identity = await resolveSessionIdentity();
+  const identity = await resolveSessionIdentity(headers);
   return identity ? ensureMobileUser(identity) : null;
 }
 
 /**
- * `Bearer` with an empty token is still the bearer path — it must be a 401, not
- * a cookie fallback — so the route can tell "no header" from "bad header".
+ * `Bearer` with an empty token is still the bearer path — it must be a 401,
+ * not a cookie fallback — so the route can tell "no header" from "bad header".
  */
 export function isBearerHeader(header: string | null | undefined): boolean {
   if (typeof header !== "string") return false;

@@ -1,4 +1,3 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import Script from "next/script";
@@ -59,8 +58,7 @@ export default async function RootLayout({
   const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
-    <ClerkProvider dynamic>
-      <html lang="en" className="antialiased" suppressHydrationWarning>
+    <html lang="en" className="antialiased" suppressHydrationWarning>
         <head>
           <Script
             id="theme-init"
@@ -124,7 +122,6 @@ export default async function RootLayout({
             <MarketingFooter />
           </ToastProvider>
         </body>
-      </html>
-    </ClerkProvider>
+    </html>
   );
 }

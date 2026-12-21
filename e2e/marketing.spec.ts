@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { clerkFrontendApiOrigin } from "../src/lib/clerk-csp";
 
 test.describe("Marketing site", () => {
   test("landing page sells the app and carries no reader chrome", async ({
@@ -106,8 +105,6 @@ test.describe("Marketing site", () => {
       )
     ).toEqual([]);
 
-    const expectedOrigin = clerkFrontendApiOrigin();
-    if (expectedOrigin) expect(csp).toContain(expectedOrigin);
   });
 
   test("skip link and image alternatives are present", async ({ page }) => {

@@ -10,15 +10,10 @@ env:
   # sslmode=disable: the local postgres service does not support TLS, and db.ts
   # enables client-side SSL for production builds unless the URL carries sslmode.
   DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/slnews_test?sslmode=disable"
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_b3B0aW1hbC1zaGVwaGVyZC01OTE5LmNsZXJrLmFjY291bnRzLmRldiQ"
-  # The secret half of the same Clerk instance, from the repository secrets. Never
-  # inline it: this file is public, the value is a credential, and a key committed
-  # here is burned the moment it lands (this line used to carry one, which is why
-  # the e2e job started failing with a Clerk handshake loop once that key was
-  # rotated). The publishable key above is public by design.
-  CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: "/sign-in"
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: "/sign-up"
+  # Better Auth runs on our own origin. CI uses a throwaway, non-production
+  # secret; production supplies its own BETTER_AUTH_SECRET in Vercel.
+  BETTER_AUTH_SECRET: "ci-only-better-auth-secret-not-for-production-0123456789"
+  BETTER_AUTH_URL: "http://localhost:3000"
   NEXTAUTH_SECRET: "ci-test-secret-not-for-production"
   NEXTAUTH_URL: "http://localhost:3000"
 
