@@ -37,3 +37,16 @@ export function isOwnerOrAdminEmail(email?: string | null): boolean {
   }
   return false;
 }
+
+/**
+ * Whether a session identity may hold ADMIN.
+ *
+ * The whitelist alone is not enough: an unverified address proves nothing, so
+ * ADMIN requires both a whitelisted email and `emailVerified === true`.
+ */
+export function isVerifiedOwnerOrAdminEmail(
+  email: string | null | undefined,
+  emailVerified: boolean | null | undefined
+): boolean {
+  return emailVerified === true && isOwnerOrAdminEmail(email);
+}

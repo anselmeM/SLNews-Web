@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { auth as betterAuth } from "@/lib/auth";
-import { isOwnerOrAdminEmail } from "@/lib/auth-callbacks";
+import { isVerifiedOwnerOrAdminEmail } from "@/lib/auth-callbacks";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/error-reporting";
 
@@ -30,13 +30,18 @@ export async function auth(): Promise<AppSession | null> {
     if (!session) return null;
 
     const authUser = session.user;
+    const emailVerified = authUser.emailVerified === true;
+    // Fail closed for unverified identities: an unverified email must never
+    // link to a legacy app User row (account takeover) or claim ADMIN.
+    if (!emailVerified) return null;
+
     const email = authUser.email?.trim().toLowerCase() || null;
 
     const name =
       authUser.name?.trim() || "Salone Daily User";
     const image = authUser.image || null;
 
-    const isAdmin = isOwnerOrAdminEmail(email);
+    const isAdmin = isVerifiedOwnerOrAdminEmail(email, emailVerified);
 
     if (email) {
       // Upsert user in Neon Postgres database

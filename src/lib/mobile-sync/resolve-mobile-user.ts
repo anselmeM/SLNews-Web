@@ -10,7 +10,7 @@
  */
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { auth as betterAuth } from "@/lib/auth";
-import { isOwnerOrAdminEmail } from "@/lib/auth-callbacks";
+import { isVerifiedOwnerOrAdminEmail } from "@/lib/auth-callbacks";
 import { db } from "@/lib/db";
 
 export interface MobileUser {
@@ -32,6 +32,8 @@ interface Identity {
   email: string | null;
   name: string;
   image: string | null;
+  /** True only when Better Auth has verified the address. */
+  emailVerified: boolean;
 }
 
 interface StoredUser {
@@ -174,7 +176,13 @@ export async function resolveBearerIdentity(
 
     const user = await db.betterAuthUser.findUnique({
       where: { id: authUserId },
-      select: { id: true, name: true, email: true, image: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        image: true,
+        emailVerified: true,
+      },
     });
     if (!user) return null;
 
@@ -183,6 +191,7 @@ export async function resolveBearerIdentity(
       email: user.email ?? null,
       name: isUsableName(user.name) ? user.name!.trim() : FALLBACK_NAME,
       image: user.image ?? null,
+      emailVerified: user.emailVerified === true,
     };
   } catch {
     return null;
@@ -207,6 +216,7 @@ export async function resolveSessionIdentity(
         ? session.user.name.trim()
         : FALLBACK_NAME,
       image: session.user.image ?? null,
+      emailVerified: session.user.emailVerified === true,
     };
   } catch {
     return null;
@@ -224,6 +234,9 @@ export async function resolveSessionIdentity(
 export async function ensureMobileUser(
   identity: Identity
 ): Promise<MobileUser | null> {
+  // An unverified Better Auth identity must not link to a legacy row by email
+  // or claim ADMIN; treat it as unauthenticated (the route answers 401).
+  if (!identity.emailVerified) return null;
   try {
     const byId = await db.user.findUnique({
       where: { id: identity.authUserId },
@@ -252,7 +265,7 @@ export async function ensureMobileUser(
 
     // Same naming/role conventions as `src/auth.ts`: the owner whitelist decides
     // ADMIN, everyone else is USER.
-    const isAdmin = isOwnerOrAdminEmail(email);
+    const isAdmin = isVerifiedOwnerOrAdminEmail(email, identity.emailVerified);
     const created = await db.user.create({
       data: {
         id: identity.authUserId,
@@ -278,7 +291,10 @@ function toMobileUser(
   },
   identity: Identity
 ): MobileUser {
-  const isAdmin = isOwnerOrAdminEmail(row.email ?? identity.email);
+  const isAdmin = isVerifiedOwnerOrAdminEmail(
+    row.email ?? identity.email,
+    identity.emailVerified
+  );
   // `src/auth.ts` refuses to hand out ADMIN to anyone off the whitelist, even if
   // the stored row says otherwise; keep that rule here.
   const role =

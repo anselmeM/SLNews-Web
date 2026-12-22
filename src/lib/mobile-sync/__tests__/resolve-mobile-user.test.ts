@@ -64,6 +64,7 @@ function authUserRow(overrides: Record<string, unknown> = {}) {
     name: "Probe Reader",
     email: EMAIL,
     image: null,
+    emailVerified: true,
     ...overrides,
   };
 }
@@ -125,7 +126,13 @@ describe("resolveMobileUser — bearer", () => {
     );
     expect(findAuthUser).toHaveBeenCalledWith({
       where: { id: AUTH_ID },
-      select: { id: true, name: true, email: true, image: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        image: true,
+        emailVerified: true,
+      },
     });
     expect(findUser).toHaveBeenCalledWith({ where: { id: AUTH_ID } });
     expect(result?.id).toBe(AUTH_ID);
@@ -168,6 +175,55 @@ describe("resolveMobileUser — bearer", () => {
     expect(findUser).not.toHaveBeenCalled();
   });
 
+  it("rejects an unverified bearer identity for a whitelisted owner email without linking or granting ADMIN", async () => {
+    findAuthUser.mockResolvedValue(
+      authUserRow({ email: "anselme.motcho@gmail.com", emailVerified: false })
+    );
+
+    const user = await resolveMobileUser(
+      headers({ authorization: "Bearer unverified.jwt.token" })
+    );
+
+    expect(user).toBeNull();
+    expect(findUser).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unverified bearer identity that matches a legacy app user email", async () => {
+    findAuthUser.mockResolvedValue(authUserRow({ emailVerified: false }));
+    findUser.mockResolvedValue(userRow({ id: "cuid_legacy" }));
+
+    const user = await resolveMobileUser(
+      headers({ authorization: "Bearer unverified.jwt.token" })
+    );
+
+    expect(user).toBeNull();
+    expect(findUser).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it("grants ADMIN to a verified bearer identity on the owner whitelist", async () => {
+    findAuthUser.mockResolvedValue(
+      authUserRow({ email: "anselme.motcho@gmail.com", emailVerified: true })
+    );
+    createUser.mockResolvedValue(
+      userRow({ email: "anselme.motcho@gmail.com", role: "ADMIN" })
+    );
+
+    const user = await resolveMobileUser(
+      headers({ authorization: "Bearer verified.jwt.token" })
+    );
+
+    expect(createUser).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        email: "anselme.motcho@gmail.com",
+        role: "ADMIN",
+      }),
+    });
+    expect(user?.role).toBe("ADMIN");
+  });
+
   it("does not fall back to the cookie session when a bearer token is present", async () => {
     verify.mockRejectedValue(new Error("token-expired"));
     getSession.mockResolvedValue({
@@ -202,6 +258,7 @@ describe("resolveMobileUser — cookie session", () => {
         name: "Probe Reader",
         email: EMAIL,
         image: null,
+        emailVerified: true,
       },
     });
 
@@ -210,6 +267,22 @@ describe("resolveMobileUser — cookie session", () => {
     expect(user?.id).toBe(AUTH_ID);
     expect(getSession).toHaveBeenCalledWith({ headers: expect.any(Headers) });
     expect(verify).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unverified cookie session without linking app data", async () => {
+    getSession.mockResolvedValue({
+      user: {
+        id: AUTH_ID,
+        name: "Probe Reader",
+        email: "anselme.motcho@gmail.com",
+        image: null,
+        emailVerified: false,
+      },
+    });
+
+    await expect(resolveMobileUser(headers())).resolves.toBeNull();
+    expect(findUser).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
   });
 
   it("is unauthenticated when the cookie session is absent or malformed", async () => {
@@ -222,7 +295,12 @@ describe("resolveMobileUser — cookie session", () => {
 
   it("allows a non-bearer Authorization scheme to fall back to the cookie", async () => {
     getSession.mockResolvedValue({
-      user: { id: AUTH_ID, name: "Probe Reader", email: EMAIL },
+      user: {
+        id: AUTH_ID,
+        name: "Probe Reader",
+        email: EMAIL,
+        emailVerified: true,
+      },
     });
 
     const user = await resolveMobileUser(

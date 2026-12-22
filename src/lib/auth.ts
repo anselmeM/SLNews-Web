@@ -56,7 +56,13 @@ export const auth = createBetterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    autoSignIn: true,
+    autoSignIn: false,
+    // Public self-service sign-up stays closed until a mail provider can
+    // verify addresses. Without verification, anyone could claim an owner or
+    // legacy app-user email and inherit its rows/role. Owners are provisioned
+    // server-side via `npm run provision:owner` (see docs/AUTH-OPERATIONS.md).
+    disableSignUp: true,
+    requireEmailVerification: true,
   },
   // Explicit baseline on top of Better Auth's production defaults. The
   // sign-in/sign-up buckets are intentionally tighter; storage remains the

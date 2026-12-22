@@ -18,6 +18,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "seed": "tsx prisma/seed.ts",
+    "provision:owner": "tsx scripts/provision-owner.ts",
     "prepare": "husky",
     "contracts:generate": "node contracts/scripts/generate-dart-contract.mjs",
     "contracts:check": "node contracts/scripts/generate-dart-contract.mjs --check"
