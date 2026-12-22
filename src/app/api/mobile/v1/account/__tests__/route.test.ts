@@ -7,11 +7,13 @@ import { checkDbRateLimit, getClientIp } from "@/lib/rate-limiter";
 vi.mock("@/lib/db", () => ({
   db: {
     $transaction: vi.fn(),
-    user: { deleteMany: vi.fn() },
+    user: { findFirst: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
     mobileBookmark: { deleteMany: vi.fn() },
     mobileReaction: { deleteMany: vi.fn() },
     mobileFollow: { deleteMany: vi.fn() },
     mobileDevice: { deleteMany: vi.fn() },
+    pushSubscription: { deleteMany: vi.fn() },
+    article: { updateMany: vi.fn() },
     betterAuthUser: { deleteMany: vi.fn() },
   },
 }));
@@ -57,6 +59,7 @@ describe("/api/mobile/v1/account DELETE", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     signedIn();
+    vi.mocked(db.user.findFirst).mockResolvedValue({ id: "bot_1" } as never);
     vi.mocked(db.$transaction).mockResolvedValue([] as never);
   });
 
@@ -100,12 +103,37 @@ describe("/api/mobile/v1/account DELETE", () => {
     expect(db.mobileDevice.deleteMany).toHaveBeenCalledWith({
       where: { userId: USER_ID },
     });
+    expect(db.pushSubscription.deleteMany).toHaveBeenCalledWith({
+      where: { userId: USER_ID },
+    });
     expect(db.user.deleteMany).toHaveBeenCalledWith({ where: { id: USER_ID } });
     expect(db.betterAuthUser.deleteMany).toHaveBeenCalledWith({
       where: { id: AUTH_ID },
     });
     expect(db.$transaction).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(db.$transaction).mock.calls[0]?.[0]).toHaveLength(6);
+    expect(vi.mocked(db.$transaction).mock.calls[0]?.[0]).toHaveLength(8);
+  });
+
+  it("hands an author's articles to the desk before deleting the account", async () => {
+    await DELETE(request());
+
+    expect(db.article.updateMany).toHaveBeenCalledWith({
+      where: { authorId: USER_ID },
+      data: { authorId: "bot_1" },
+    });
+  });
+
+  it("creates the desk author when it does not exist yet", async () => {
+    vi.mocked(db.user.findFirst).mockResolvedValue(null);
+    vi.mocked(db.user.create).mockResolvedValue({ id: "new_bot" } as never);
+
+    const response = await DELETE(request());
+
+    expect(response.status).toBe(200);
+    expect(db.article.updateMany).toHaveBeenCalledWith({
+      where: { authorId: USER_ID },
+      data: { authorId: "new_bot" },
+    });
   });
 
   it("hashes the request-derived rate-limit bucket key", async () => {

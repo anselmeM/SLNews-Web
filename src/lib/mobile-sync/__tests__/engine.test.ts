@@ -149,28 +149,56 @@ function fakeDb(seed: Partial<Record<TableName, Row[]>> = {}): FakeDb {
   const statements: string[] = [];
 
   const findMany = (table: TableName) => async (args: unknown) => {
-    const { where } = args as {
+    const { where, orderBy, take } = args as {
       where: {
         userId?: string;
         itemId?: { in?: string[] };
         targetId?: { in?: string[] };
-        updatedAt?: { gt?: Date };
+        updatedAt?: Date | { gt?: Date; gte?: Date };
       };
+      orderBy?:
+        | Array<Record<string, "asc" | "desc">>
+        | Record<string, "asc" | "desc">;
+      take?: number;
     };
     // Follows are keyed by `targetId`, the other two by `itemId`.
     const keyColumn = table === "mobileFollow" ? "targetId" : "itemId";
     const keyFilter = table === "mobileFollow" ? where.targetId : where.itemId;
 
-    return [...tables[table].values()].filter((row) => {
+    const rows = [...tables[table].values()].filter((row) => {
       if (where.userId && row.userId !== where.userId) return false;
       const ids = keyFilter?.in;
       if (ids && !ids.includes(String(row[keyColumn]))) return false;
-      if (where.updatedAt?.gt) {
-        const at = (row.updatedAt as Date).getTime();
-        if (!(at > where.updatedAt.gt.getTime())) return false;
+      const at = (row.updatedAt as Date).getTime();
+      const since = where.updatedAt;
+      if (since instanceof Date) {
+        if (at !== since.getTime()) return false;
+      } else if (since?.gt) {
+        if (!(at > since.gt.getTime())) return false;
+      } else if (since?.gte) {
+        if (!(at >= since.gte.getTime())) return false;
       }
       return true;
     });
+
+    const clauses = Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [];
+    if (clauses.length > 0) {
+      rows.sort((a, b) => {
+        for (const clause of clauses) {
+          for (const [column, direction] of Object.entries(clause)) {
+            const left = a[column];
+            const right = b[column];
+            const diff =
+              left instanceof Date && right instanceof Date
+                ? left.getTime() - right.getTime()
+                : String(left).localeCompare(String(right));
+            if (diff !== 0) return direction === "desc" ? -diff : diff;
+          }
+        }
+        return 0;
+      });
+    }
+    return take ? rows.slice(0, take) : rows;
   };
 
   const executeRaw = async (query: Prisma.Sql) => {
@@ -395,6 +423,36 @@ describe("applySync — last write wins", () => {
       itemId: "slnews-api:4821",
       deleted: false,
     });
+    expect(statements).toEqual([]);
+  });
+
+  it("reports the stored row on an equal timestamp, not the unpersisted incoming one", async () => {
+    const { db, statements } = fakeDb({
+      mobileBookmark: [storedBookmark({ title: "stored", updatedAt: at(0) })],
+    });
+
+    const result = await applySync(db, USER, {
+      ...emptyPayload(),
+      bookmarks: [bookmark({ title: "incoming", updatedAt: at(0) })],
+    });
+
+    expect(result.applied.bookmarks).toBe(0);
+    expect(result.rejected).toEqual([]);
+    expect(result.state.bookmarks[0]?.title).toBe("stored");
+    expect(statements).toEqual([]);
+  });
+
+  it("never echoes a same-instant tombstone the database did not take", async () => {
+    const { db, statements } = fakeDb({
+      mobileBookmark: [storedBookmark({ updatedAt: at(0), deletedAt: null })],
+    });
+
+    const result = await applySync(db, USER, {
+      ...emptyPayload(),
+      bookmarks: [bookmark({ updatedAt: at(0), deleted: true })],
+    });
+
+    expect(result.state.bookmarks[0]?.deleted).toBe(false);
     expect(statements).toEqual([]);
   });
 
@@ -699,5 +757,51 @@ describe("pullChanges", () => {
     const result = await pullChanges(db, USER, { since: null, limit: 2 });
 
     expect(result.hasMore).toBe(false);
+  });
+
+  it("completes a timestamp group cut by the limit so no row is skipped", async () => {
+    const { db } = fakeDb({
+      mobileBookmark: [
+        storedBookmark({ itemId: "a", updatedAt: at(0) }),
+        storedBookmark({ itemId: "b", updatedAt: at(0) }),
+        storedBookmark({ itemId: "c", updatedAt: at(1_000) }),
+      ],
+      mobileReaction: [],
+      mobileFollow: [],
+    });
+
+    const first = await pullChanges(db, USER, { since: null, limit: 1 });
+
+    // `a` and `b` share an instant: the page must carry both, or advancing
+    // `since` to it would drop `b` forever.
+    expect(first.bookmarks.map((row) => row.itemId)).toEqual(["a", "b"]);
+    expect(first.hasMore).toBe(true);
+
+    const since = new Date(
+      Math.max(...first.bookmarks.map((row) => Date.parse(row.updatedAt)))
+    );
+    const second = await pullChanges(db, USER, { since, limit: 1 });
+
+    expect(second.bookmarks.map((row) => row.itemId)).toEqual(["c"]);
+  });
+
+  it("returns the whole timestamp group even when it spans the page", async () => {
+    const { db } = fakeDb({
+      mobileBookmark: [
+        storedBookmark({ itemId: "a", updatedAt: at(0) }),
+        storedBookmark({ itemId: "b", updatedAt: at(0) }),
+        storedBookmark({ itemId: "c", updatedAt: at(0) }),
+      ],
+      mobileReaction: [],
+      mobileFollow: [],
+    });
+
+    const result = await pullChanges(db, USER, { since: null, limit: 2 });
+
+    expect(result.bookmarks.map((row) => row.itemId)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 });

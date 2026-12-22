@@ -201,9 +201,32 @@ function messageBody(config: FcmConfig, token: string, message: NativeMessage) {
 }
 
 /**
+ * True only when FCM says this specific token is gone.
+ *
+ * A dead token answers HTTP 404 with `UNREGISTERED` (or the legacy
+ * `registration-token-not-registered`) inside `error.details`. A 404 can also
+ * mean a wrong project id or a bad path, so the status alone must never prune
+ * the registry: only the token-specific error code does.
+ */
+export function isUnregisteredToken(body: string): boolean {
+  if (body.includes("registration-token-not-registered")) return true;
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: { details?: Array<{ errorCode?: unknown }> };
+    };
+    const details = parsed.error?.details;
+    if (!Array.isArray(details)) return false;
+    return details.some((detail) => detail?.errorCode === "UNREGISTERED");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Sends one message to one token. Returns `"invalid"` for tokens FCM says are
  * gone (so the registry can be pruned), `"sent"` on success and `"failed"`
- * otherwise — a per-token failure must not abort the batch.
+ * otherwise — a per-token failure must not abort the batch. A transient
+ * failure leaves the token in the registry for the next run to retry.
  */
 export async function sendToToken(
   config: FcmConfig,
@@ -227,12 +250,7 @@ export async function sendToToken(
   if (response.ok) return "sent";
 
   const text = await response.text().catch(() => "");
-  const unregistered =
-    response.status === 404 ||
-    text.includes("UNREGISTERED") ||
-    text.includes("NOT_FOUND") ||
-    text.includes("registration-token-not-registered");
-  return unregistered ? "invalid" : "failed";
+  return isUnregisteredToken(text) ? "invalid" : "failed";
 }
 
 /**

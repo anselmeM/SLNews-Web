@@ -11,6 +11,7 @@ import {
   type NativeSendResult,
 } from "@/lib/push/fcm";
 import { topicForTarget } from "@/lib/push/topics";
+import { requireStaffOrCron } from "@/lib/server-action-auth";
 
 export interface PushNotificationOptions {
   userId?: string;
@@ -68,6 +69,9 @@ export async function sendPushNotifications(
   url: string,
   opts: PushNotificationOptions = {}
 ): Promise<PushResult> {
+  // Staff actions and the scheduler deliver alerts; an anonymous client that
+  // knows this action id must not be able to fan a push out.
+  await requireStaffOrCron();
   const vapidPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const vapidPrivate = process.env.VAPID_PRIVATE_KEY;
   const contactEmail =

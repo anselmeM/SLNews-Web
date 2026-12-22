@@ -2,6 +2,11 @@ import { sendPushNotifications } from "@/app/actions/push-actions";
 import { db } from "@/lib/db";
 import { buildPersonalizedDigest } from "@/lib/digest-generator";
 import { fetchMixedHomeFeed } from "@/lib/news-service";
+import {
+  claimDigestRun,
+  finishDigestRun,
+  releaseDigestRun,
+} from "@/lib/push/digest-claim";
 
 export function formatMorningBriefingPayload(
   digest: {
@@ -14,7 +19,8 @@ export function formatMorningBriefingPayload(
   user?: {
     name?: string | null;
     preferredTopics?: string[];
-  }
+  },
+  now: Date = new Date()
 ) {
   let title = "🌅 Your Morning Briefing";
   if (user?.preferredTopics && user.preferredTopics.length > 0) {
@@ -31,7 +37,7 @@ export function formatMorningBriefingPayload(
     moreCount > 0 ? ` (+${moreCount} stories)` : ""
   } — ${digest.totalReadTimeMinutes || 3} min read on Salone Daily.`;
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = now.toISOString().slice(0, 10);
 
   return {
     title,
@@ -42,14 +48,23 @@ export function formatMorningBriefingPayload(
   };
 }
 
-export async function sendMorningBriefing(): Promise<{
+export async function sendMorningBriefing(now: Date = new Date()): Promise<{
   sent: number;
+  skipped?: string;
   error?: string;
 }> {
   const users = await db.user.findMany({
     where: { dailyBriefing: true },
     select: { id: true, name: true, preferredTopics: true },
   });
+
+  // Opt-in only. There used to be a broadcast fallback when nobody had
+  // subscribed; it ignored the reader's cadence and quiet hours, so it reached
+  // people who had deliberately turned the briefing off. No subscribers means
+  // no briefing.
+  if (users.length === 0) {
+    return { sent: 0, error: "briefing skipped: no subscribers" };
+  }
 
   let articles;
   try {
@@ -61,9 +76,15 @@ export async function sendMorningBriefing(): Promise<{
     return { sent: 0, error: "briefing skipped: no articles" };
   }
 
-  let totalSent = 0;
+  // One briefing per UTC day. The DigestRun row is the claim, so a cron retry or
+  // a manual trigger cannot deliver the same morning twice; the `briefing:`
+  // prefix keeps it independent of the follow digest's own daily claim.
+  const day = `briefing:${now.toISOString().slice(0, 10)}`;
+  const claim = await claimDigestRun(day, now);
+  if (!claim.ok) return { sent: 0, skipped: claim.reason };
 
-  if (users.length > 0) {
+  let totalSent = 0;
+  try {
     for (const user of users) {
       const digest = buildPersonalizedDigest({
         userName: user.name,
@@ -73,7 +94,7 @@ export async function sendMorningBriefing(): Promise<{
 
       if (!digest.leadStory) continue;
 
-      const payload = formatMorningBriefingPayload(digest, user);
+      const payload = formatMorningBriefingPayload(digest, user, now);
       const result = await sendPushNotifications(
         payload.title,
         payload.body,
@@ -85,30 +106,18 @@ export async function sendMorningBriefing(): Promise<{
           category: "briefing",
         }
       );
-      if (result.sent > 0) {
-        totalSent += result.sent;
-      }
+      totalSent += result.sent + (result.native?.sent ?? 0);
     }
-  } else {
-    // If no users explicitly checked dailyBriefing, broadcast a general morning digest
-    const digest = buildPersonalizedDigest({
-      articles,
-    });
+  } catch (error) {
+    await releaseDigestRun(day);
+    throw error;
+  }
 
-    if (digest.leadStory) {
-      const payload = formatMorningBriefingPayload(digest);
-      const result = await sendPushNotifications(
-        payload.title,
-        payload.body,
-        payload.url,
-        {
-          tag: payload.tag,
-          actions: payload.actions,
-          category: "briefing",
-        }
-      );
-      totalSent += result.sent;
-    }
+  if (totalSent > 0) {
+    await finishDigestRun(day, users.length);
+  } else {
+    // Nothing reached a device: keep the day open so the next run retries.
+    await releaseDigestRun(day);
   }
 
   return { sent: totalSent };

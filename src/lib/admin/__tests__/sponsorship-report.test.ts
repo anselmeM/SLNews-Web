@@ -93,4 +93,43 @@ describe("sponsorship report", () => {
     const csv = reportToCsv(items, from, to);
     expect(csv).toContain("sp_1,Orange,feed,retail,SCAN,150,3,2.00,,");
   });
+
+  it("includes the whole `to` day in the campaign range", async () => {
+    const from = new Date("2026-11-01T00:00:00Z");
+    const to = new Date("2026-11-02T00:00:00Z");
+
+    await loadSponsorshipReport(from, to);
+
+    const args = vi.mocked(db.sponsorship.findMany).mock.calls[0]![0] as {
+      where: { createdAt: { lt: Date } };
+    };
+    // `to` is midnight, so an inclusive `lte` would drop everything created
+    // during the `to` day. The range ends at the next midnight, exclusive.
+    expect(args.where.createdAt.lt.toISOString()).toBe(
+      "2026-11-03T00:00:00.000Z"
+    );
+  });
+
+  it("pages past the first hundred campaigns instead of dropping them", async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      ...row,
+      id: `sp_${index}`,
+    }));
+    vi.mocked(db.sponsorship.findMany)
+      .mockResolvedValueOnce(firstPage as never)
+      .mockResolvedValueOnce([{ ...row, id: "sp_last" }] as never);
+    const from = new Date("2026-11-01T00:00:00Z");
+    const to = new Date("2026-11-02T00:00:00Z");
+
+    const items = await loadSponsorshipReport(from, to);
+
+    expect(items).toHaveLength(101);
+    expect(db.sponsorship.findMany).toHaveBeenCalledTimes(2);
+    const second = vi.mocked(db.sponsorship.findMany).mock.calls[1]![0] as {
+      cursor: { id: string };
+      skip: number;
+    };
+    expect(second.cursor).toEqual({ id: "sp_99" });
+    expect(second.skip).toBe(1);
+  });
 });

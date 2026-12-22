@@ -55,6 +55,7 @@ export async function processPriceAlerts(): Promise<{
       trend?: string | null;
     }[]
   >();
+  const hitIdsByUser = new Map<string, string[]>();
   for (const hit of hits) {
     const list = byUser.get(hit.userId) ?? [];
     const priceInfo = priceMap.get(
@@ -67,9 +68,14 @@ export async function processPriceAlerts(): Promise<{
       trend: priceInfo?.trend,
     });
     byUser.set(hit.userId, list);
+    hitIdsByUser.set(hit.userId, [
+      ...(hitIdsByUser.get(hit.userId) ?? []),
+      hit.id,
+    ]);
   }
 
   let notified = 0;
+  const delivered: string[] = [];
   for (const [userId, items] of byUser) {
     const first = items[0];
     let bodyText = "Price updated. Tap to check.";
@@ -100,13 +106,19 @@ export async function processPriceAlerts(): Promise<{
         category: "market",
       }
     );
-    notified += result.sent;
+    const reached = result.sent + (result.native?.sent ?? 0);
+    notified += reached;
+    // Only a delivered alert is marked: a failed send must be retried by the
+    // next run instead of being silenced until the price changes again.
+    if (reached > 0) delivered.push(...(hitIdsByUser.get(userId) ?? []));
   }
 
-  await db.priceAlert.updateMany({
-    where: { id: { in: hits.map((h) => h.id) } },
-    data: { lastNotifiedAt: new Date() },
-  });
+  if (delivered.length > 0) {
+    await db.priceAlert.updateMany({
+      where: { id: { in: delivered } },
+      data: { lastNotifiedAt: new Date() },
+    });
+  }
 
   return { notified, hits: hits.length };
 }
