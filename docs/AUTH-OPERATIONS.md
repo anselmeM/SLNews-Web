@@ -64,6 +64,22 @@ SLNewsAPIScapper). The migration architecture is in the app's internal
   closed-test launch: there is no sending mailbox/provider yet (D2). The app
   does not advertise a recovery link. Do not open public signup or claim
   recovery until a mail provider is configured and both flows are tested.
+- **Public sign-up is disabled** in `src/lib/auth.ts`
+  (`emailAndPassword.disableSignUp: true`) and sign-in requires a verified
+  address (`requireEmailVerification: true`). An unverified Better Auth identity
+  cannot sign in, link to an existing app `User` row by email, or hold `ADMIN`
+  in either `src/auth.ts` or the mobile resolver. This closes the pre-fix
+  takeover path where signing up with an owner/legacy email inherited its rows
+  and role. `autoSignIn` is off; sign-up requests fail with
+  `EMAIL_PASSWORD_SIGN_UP_DISABLED`.
+- **Safe owner bootstrap**: provision the owner out-of-band with
+  `OWNER_PASSWORD='<at least 8 chars>' npm run provision:owner -- --email
+  <whitelisted email> [--name "Owner"]`. The script refuses emails outside the
+  owner/admin whitelist, marks the Better Auth user verified, upserts the
+  credential password hash, and sets the app `User` row to `ADMIN` with
+  `emailVerified`. The password is read from the environment only; never pass
+  it on the command line. To repair an existing unverified account, rerun the
+  same command for that whitelisted owner email.
 - Password minimum is 8 characters. No MFA, passkeys, social login or email
   OTP are enabled for v1.
 
@@ -95,6 +111,11 @@ SLNewsAPIScapper). The migration architecture is in the app's internal
 
 ## Monitoring and incident response
 
+- **Post-deploy check for W-01**: after deploying the sign-up/verification fix,
+  inspect production `BetterAuthUser` and app `User` rows for any unexpected
+  `ADMIN` accounts or unverified identities created before the fix. Any
+  unexpected admin should be demoted and its sessions revoked; legitimate
+  owners are re-provisioned with `npm run provision:owner` above.
 - `src/auth.ts` sends unexpected session lookup/upsert failures through
   `reportError()` (Sentry). Better Auth auth route/rate-limit logs stay in
   Vercel logs. Watch for repeated 401/429 bursts and 5xx on `/api/auth/*`.
