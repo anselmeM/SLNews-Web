@@ -10,6 +10,7 @@ import {
   ScraperUnreachableError,
   type ScraperArticle,
 } from "@/lib/scraper-client";
+import { requireAdminOrCron } from "@/lib/server-action-auth";
 
 async function getBotUser() {
   let botUser = await db.user.findFirst({
@@ -34,6 +35,9 @@ async function getBotUser() {
 }
 
 export async function syncFromScraper() {
+  // Called by the scheduler and by signed-in admins; the guard keeps the
+  // exported server action from being an open ingest endpoint.
+  await requireAdminOrCron();
   try {
     const botUser = await getBotUser();
 

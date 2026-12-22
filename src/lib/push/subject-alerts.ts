@@ -25,6 +25,11 @@ const DIGEST_DEVICE_LIMIT = 5_000;
 
 import { Status } from "@prisma/client";
 import { db } from "@/lib/db";
+import {
+  claimDigestRun,
+  finishDigestRun,
+  releaseDigestRun,
+} from "@/lib/push/digest-claim";
 import { sendNativePush, type NativeMessage } from "@/lib/push/fcm";
 import { isWithinQuietHours } from "@/lib/push/quiet-hours";
 import {
@@ -139,6 +144,23 @@ export function groupSubjectTargets(
     .slice(0, SUBJECT_ALERT_MAX_TOPICS);
 }
 
+/** The empty digest shape returned when a run is skipped before sending. */
+function skippedDigest(stories: number, reason: string) {
+  return {
+    topics: [] as Array<{ target: string; ok: boolean; count: number }>,
+    stories,
+    devices: {
+      readers: 0,
+      sent: 0,
+      failed: 0,
+      skippedCadence: 0,
+      skippedQuiet: 0,
+      skippedNoMatch: 0,
+    },
+    skipped: reason,
+  };
+}
+
 /** Pushes yesterday's digest. Returns what was attempted, for the cron log. */
 export async function broadcastSubjectDigest(
   now: Date = new Date()
@@ -182,147 +204,146 @@ export async function broadcastSubjectDigest(
 
   // One digest per UTC day. The claim is taken only when there is something to
   // send, so a quiet day can be re-evaluated by a later run without sending; a
-  // run that already sent returns early instead of pushing the same subjects
-  // twice (cron retries and manual trigger are both at-least-once).
+  // run that already delivered returns early instead of pushing the same
+  // subjects twice (cron retries and manual triggers are both at-least-once).
+  // A run that delivers nothing releases the claim so the next run retries it.
   const day = now.toISOString().slice(0, 10);
+  let claimed = false;
   if (groups.length > 0) {
-    try {
-      await db.digestRun.create({ data: { day, topics: groups.length } });
-    } catch (error) {
-      if ((error as { code?: string }).code === "P2002") {
-        return {
-          topics: [],
-          stories: articles.length,
-          devices: {
-            readers: 0,
-            sent: 0,
-            failed: 0,
-            skippedCadence: 0,
-            skippedQuiet: 0,
-            skippedNoMatch: 0,
-          },
-          skipped: "already-ran",
-        };
-      }
-      throw error;
-    }
+    const claim = await claimDigestRun(day, now);
+    if (!claim.ok) return skippedDigest(articles.length, claim.reason);
+    claimed = true;
   }
 
-  const topics: Array<{ target: string; ok: boolean; count: number }> = [];
-  const deviceRows = await db.mobileDevice.findMany({
-    select: {
-      userId: true,
-      user: {
-        select: {
-          digestCadence: true,
-          quietHoursStart: true,
-          quietHoursEnd: true,
-          timezoneOffsetMinutes: true,
-          mobileFollows: {
-            where: { deletedAt: null },
-            select: { targetId: true },
+  try {
+    const deviceRows = await db.mobileDevice.findMany({
+      select: {
+        userId: true,
+        user: {
+          select: {
+            digestCadence: true,
+            quietHoursStart: true,
+            quietHoursEnd: true,
+            timezoneOffsetMinutes: true,
+            mobileFollows: {
+              where: { deletedAt: null },
+              select: { targetId: true },
+            },
           },
         },
       },
-    },
-    take: DIGEST_DEVICE_LIMIT,
-  });
-
-  // One delivery decision per reader, even when they have several devices. The
-  // reader's follows decide which of today's subjects are relevant to them, and
-  // their quiet-hours window decides whether now is an acceptable time.
-  const readers = new Map<
-    string,
-    {
-      userId: string;
-      prefs: (typeof deviceRows)[number]["user"];
-      targets: Set<string>;
-    }
-  >();
-  for (const row of deviceRows) {
-    if (readers.has(row.userId)) continue;
-    readers.set(row.userId, {
-      userId: row.userId,
-      prefs: row.user,
-      targets: new Set(row.user.mobileFollows.map((follow) => follow.targetId)),
+      take: DIGEST_DEVICE_LIMIT,
     });
-  }
 
-  const stats = {
-    readers: readers.size,
-    sent: 0,
-    failed: 0,
-    skippedCadence: 0,
-    skippedQuiet: 0,
-    skippedNoMatch: 0,
-  };
-  const deliveredTargets = new Set<string>();
-  const queue = [...readers.values()];
+    // One delivery decision per reader, even when they have several devices. The
+    // reader's follows decide which of today's subjects are relevant to them, and
+    // their quiet-hours window decides whether now is an acceptable time.
+    const readers = new Map<
+      string,
+      {
+        userId: string;
+        prefs: (typeof deviceRows)[number]["user"];
+        targets: Set<string>;
+      }
+    >();
+    for (const row of deviceRows) {
+      if (readers.has(row.userId)) continue;
+      readers.set(row.userId, {
+        userId: row.userId,
+        prefs: row.user,
+        targets: new Set(
+          row.user.mobileFollows.map((follow) => follow.targetId)
+        ),
+      });
+    }
 
-  async function worker(): Promise<void> {
-    while (queue.length > 0) {
-      const reader = queue.shift();
-      if (!reader) return;
-      if (reader.prefs.digestCadence !== "daily") {
-        stats.skippedCadence++;
-        continue;
-      }
-      if (
-        isWithinQuietHours(
-          now,
-          reader.prefs.timezoneOffsetMinutes,
-          reader.prefs.quietHoursStart,
-          reader.prefs.quietHoursEnd
-        )
-      ) {
-        stats.skippedQuiet++;
-        continue;
-      }
-      const matching = groups.filter((group) =>
-        reader.targets.has(group.target)
-      );
-      if (matching.length === 0) {
-        stats.skippedNoMatch++;
-        continue;
-      }
-      try {
-        const result = await sendNativePush(digestMessage(matching), {
-          userIds: [reader.userId],
-        });
-        stats.sent += result.sent;
-        stats.failed += result.failed;
-        if (result.sent > 0) {
-          for (const group of matching) deliveredTargets.add(group.target);
+    const stats = {
+      readers: readers.size,
+      sent: 0,
+      failed: 0,
+      skippedCadence: 0,
+      skippedQuiet: 0,
+      skippedNoMatch: 0,
+    };
+    const deliveredTargets = new Set<string>();
+    const queue = [...readers.values()];
+
+    async function worker(): Promise<void> {
+      while (queue.length > 0) {
+        const reader = queue.shift();
+        if (!reader) return;
+        if (reader.prefs.digestCadence !== "daily") {
+          stats.skippedCadence++;
+          continue;
         }
-      } catch (error) {
-        // One reader's delivery failure must not abort the rest of the digest.
-        stats.failed++;
-        console.warn(
-          `digest: delivery failed for ${reader.userId}: ${
-            error instanceof Error ? error.message : "unknown error"
-          }`
+        if (
+          isWithinQuietHours(
+            now,
+            reader.prefs.timezoneOffsetMinutes,
+            reader.prefs.quietHoursStart,
+            reader.prefs.quietHoursEnd
+          )
+        ) {
+          stats.skippedQuiet++;
+          continue;
+        }
+        const matching = groups.filter((group) =>
+          reader.targets.has(group.target)
         );
+        if (matching.length === 0) {
+          stats.skippedNoMatch++;
+          continue;
+        }
+        try {
+          const result = await sendNativePush(digestMessage(matching), {
+            userIds: [reader.userId],
+          });
+          stats.sent += result.sent;
+          stats.failed += result.failed;
+          if (result.sent > 0) {
+            for (const group of matching) deliveredTargets.add(group.target);
+          }
+        } catch (error) {
+          // One reader's delivery failure must not abort the rest of the digest.
+          stats.failed++;
+          console.warn(
+            `digest: delivery failed for ${reader.userId}: ${
+              error instanceof Error ? error.message : "unknown error"
+            }`
+          );
+        }
       }
     }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(5, queue.length) }, () => worker())
-  );
+    await Promise.all(
+      Array.from({ length: Math.min(5, queue.length) }, () => worker())
+    );
 
-  for (const group of groups) {
-    topics.push({
+    const topics = groups.map((group) => ({
       target: group.target,
       ok: deliveredTargets.has(group.target),
       count: group.count,
-    });
-  }
+    }));
 
-  return {
-    topics,
-    stories: articles.length,
-    devices: stats,
-    ...(topics.length === 0 ? { skipped: "below-threshold" } : {}),
-  };
+    if (claimed) {
+      // Keep the claim only if something went out: a run whose every delivery
+      // failed must be retryable, and a run where nobody matched is complete.
+      if (stats.sent === 0 && stats.failed > 0) {
+        await releaseDigestRun(day);
+      } else {
+        await finishDigestRun(day, groups.length);
+      }
+    }
+
+    return {
+      topics,
+      stories: articles.length,
+      devices: stats,
+      ...(topics.length === 0 ? { skipped: "below-threshold" } : {}),
+    };
+  } catch (error) {
+    if (claimed) await releaseDigestRun(day);
+    throw error;
+  }
 }
 
 /** Builds the per-reader digest message from the subjects they follow. */

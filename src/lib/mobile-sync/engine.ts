@@ -143,12 +143,13 @@ function mergeRows<T extends Mergeable>(
       continue;
     }
     if (incomingAt === storedAt && storedRow) {
-      // Same instant: one representation has to win, and the tombstone flag does
-      // not agree. Letting the incoming row win would mean a client could clear a
-      // deletion by re-sending the row with the timestamp the deletion already
-      // has, which is exactly what tombstones exist to prevent.
-      const storedWins = storedRow.deleted && !row.deleted;
-      outcome.state.set(key, storedWins ? storedRow : row);
+      // Same instant: nothing is written, so `state` must report the row the
+      // database actually holds. Echoing the incoming row would tell the client
+      // its unpersisted fields (or a tombstone the write guard refused) are on
+      // the server. The tie rule itself stays deterministic: the stored row is
+      // the winner, and a deletion can only be created by a strictly newer
+      // `updatedAt`.
+      outcome.state.set(key, storedRow);
       outcome.equal.push(row);
       continue;
     }
@@ -341,23 +342,73 @@ export async function pullChanges(
   { since, limit }: { since: Date | null; limit: number }
 ): Promise<SyncPullResult> {
   const where = since ? { userId, updatedAt: { gt: since } } : { userId };
-  const orderBy = [{ updatedAt: "asc" as const }];
 
   const [bookmarks, reactions, follows] = await Promise.all([
-    db.mobileBookmark.findMany({ where, orderBy, take: limit + 1 }),
-    db.mobileReaction.findMany({ where, orderBy, take: limit + 1 }),
-    db.mobileFollow.findMany({ where, orderBy, take: limit + 1 }),
+    pullCollection(
+      (args) => db.mobileBookmark.findMany(args),
+      where,
+      (row) => row.itemId,
+      limit
+    ),
+    pullCollection(
+      (args) => db.mobileReaction.findMany(args),
+      where,
+      (row) => row.itemId,
+      limit
+    ),
+    pullCollection(
+      (args) => db.mobileFollow.findMany(args),
+      where,
+      (row) => row.targetId,
+      limit
+    ),
   ]);
 
   return {
-    bookmarks: bookmarks.slice(0, limit).map(toBookmarkDTO),
-    reactions: reactions.slice(0, limit).map(toReactionDTO),
-    follows: follows.slice(0, limit).map(toFollowDTO),
-    hasMore:
-      bookmarks.length > limit ||
-      reactions.length > limit ||
-      follows.length > limit,
+    bookmarks: bookmarks.rows.map(toBookmarkDTO),
+    reactions: reactions.rows.map(toReactionDTO),
+    follows: follows.rows.map(toFollowDTO),
+    hasMore: bookmarks.hasMore || reactions.hasMore || follows.hasMore,
   };
+}
+
+/**
+ * One collection's pull page, always ending on a complete `updatedAt` group.
+ *
+ * The client advances `since` to the largest instant it received, and the next
+ * filter is strictly `> since`; a page that cut a timestamp group in half would
+ * therefore drop the rest of that group forever (two rows saved in the same
+ * millisecond are common after a merge-on-first-sign-in, which stamps a whole
+ * batch with one instant). When the limit lands inside a group, every row of
+ * that group is appended, so the page can exceed `limit` only by the size of
+ * one collision group.
+ */
+async function pullCollection<T extends { updatedAt: Date }>(
+  findMany: (args: unknown) => Promise<T[]>,
+  where: Record<string, unknown>,
+  keyOf: (row: T) => string,
+  limit: number
+): Promise<{ rows: T[]; hasMore: boolean }> {
+  const orderBy = [{ updatedAt: "asc" as const }, { id: "asc" as const }];
+  const rows = await findMany({ where, orderBy, take: limit + 1 });
+  const hasMore = rows.length > limit;
+  if (!hasMore) return { rows, hasMore };
+
+  const boundary = rows[limit - 1]?.updatedAt;
+  if (!boundary) return { rows: rows.slice(0, limit), hasMore };
+
+  const page = rows.slice(0, limit);
+  const seen = new Set(page.map(keyOf));
+  const group = await findMany({
+    where: { ...where, updatedAt: boundary },
+    orderBy,
+  });
+  for (const row of group) {
+    if (seen.has(keyOf(row))) continue;
+    seen.add(keyOf(row));
+    page.push(row);
+  }
+  return { rows: page, hasMore };
 }
 
 // --- push -------------------------------------------------------------------

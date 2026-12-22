@@ -24,6 +24,11 @@ vi.mock("@/lib/cache", () => ({
   invalidate: vi.fn(),
 }));
 
+vi.mock("@/lib/server-action-auth", () => ({
+  requireAdminOrCron: vi.fn().mockResolvedValue(undefined),
+  requireStaffOrCron: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("bcryptjs", () => ({
   default: {
     hash: vi.fn().mockResolvedValue("hashed_pwd"),

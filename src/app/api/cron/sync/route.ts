@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { sendPushNotifications } from "@/app/actions/push-actions";
 import { syncWorldNews } from "@/app/actions/sync-news-api";
 import { syncFromScraper } from "@/app/actions/sync-scraper";
-import { sendMorningBriefing } from "@/lib/briefing-service";
 import { reportError } from "@/lib/error-reporting";
 import { logger } from "@/lib/logger";
 import { syncMarketPrices } from "@/lib/market-sync-service";
@@ -30,17 +29,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [sl, world, market, priceAlerts, briefing, videos] =
-    await Promise.allSettled([
-      syncFromScraper(),
-      syncWorldNews(),
-      syncMarketPrices(),
-      processPriceAlerts(),
-      sendMorningBriefing(),
-      // Videos had no scheduled ingestion at all: the scraper's own sync was only
-      // reachable from the dashboard, so the feed could sit empty indefinitely.
-      syncScraperVideos({ trigger: true }),
-    ]);
+  const [sl, world, market, videos] = await Promise.allSettled([
+    syncFromScraper(),
+    syncWorldNews(),
+    syncMarketPrices(),
+    // Videos had no scheduled ingestion at all: the scraper's own sync was only
+    // reachable from the dashboard, so the feed could sit empty indefinitely.
+    syncScraperVideos({ trigger: true }),
+  ]);
 
   const slResult =
     sl.status === "fulfilled"
@@ -54,14 +50,16 @@ export async function GET(request: Request) {
     market.status === "fulfilled"
       ? market.value
       : { success: false, error: "rejected", count: 0 };
-  const priceAlertResult =
-    priceAlerts.status === "fulfilled"
-      ? priceAlerts.value
-      : { notified: 0, hits: 0, error: "rejected" };
-  const briefingResult =
-    briefing.status === "fulfilled"
-      ? briefing.value
-      : { sent: 0, error: "rejected" };
+  // Alerts run exactly once, after prices have landed: matching them against
+  // the previous values (or running them twice, as the old parallel set did)
+  // notifies the same readers twice or on a price that never changed.
+  const priceAlertResult = await processPriceAlerts().catch(
+    (error: unknown) => ({
+      notified: 0,
+      hits: 0,
+      error: error instanceof Error ? error.message : "rejected",
+    })
+  );
   const videosResult =
     videos.status === "fulfilled"
       ? videos.value
@@ -129,7 +127,6 @@ export async function GET(request: Request) {
     world: worldResult,
     marketPrices: marketResult,
     priceAlerts: priceAlertResult,
-    briefing: briefingResult,
     videos: {
       count: videosResult.count,
       triggerError: videosResult.triggerError,

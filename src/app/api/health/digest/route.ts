@@ -10,6 +10,9 @@ import { db } from "@/lib/db";
  * 06:30 cron produced a digest, and its absence means the day was quiet (or the
  * digest threw before claiming).
  *
+ * The morning briefing shares the table under `briefing:YYYY-MM-DD`, and a
+ * pending claim has not delivered anything yet, so both are filtered out.
+ *
  * This exists because Vercel's historical runtime logs are not retrievable from
  * the CLI, so a scheduled "did the digest run?" check had no durable source.
  * It exposes counts and the day only — no story ids, no reader identity.
@@ -19,6 +22,7 @@ export const dynamic = "force-dynamic";
 export async function GET(): Promise<NextResponse> {
   try {
     const last = await db.digestRun.findFirst({
+      where: { status: "done", day: { not: { startsWith: "briefing:" } } },
       orderBy: { createdAt: "desc" },
     });
 

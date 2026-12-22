@@ -262,7 +262,9 @@ describe("GET /api/mobile/v1/sync — delta pull", () => {
     }
   });
 
-  it("sets hasMore when any collection was truncated", async () => {
+  it("completes the timestamp group at the page boundary and reports hasMore", async () => {
+    // Every follow shares one instant: a page that cut the group at the limit
+    // would lose the remainder on the next `since` (which is strictly `>`).
     findFollows.mockResolvedValue(
       Array.from({ length: 3 }, (_, index) => ({
         targetId: `team:t${index}`,
@@ -279,7 +281,7 @@ describe("GET /api/mobile/v1/sync — delta pull", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body.follows).toHaveLength(2);
+    expect(body.follows).toHaveLength(3);
     expect(body.hasMore).toBe(true);
   });
 

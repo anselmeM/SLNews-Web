@@ -116,6 +116,46 @@ export interface FetchedImage {
 const MAX_REDIRECTS = 3;
 const MAX_BYTES = 8 * 1024 * 1024;
 
+/**
+ * Reads at most [maxBytes] from [body], cancelling the stream as soon as the
+ * limit is crossed.
+ *
+ * `content-length` is a hint a server can omit or lie about, so the real cap
+ * has to be enforced while the bytes arrive: nothing past the limit is ever
+ * buffered and the upstream connection is cancelled instead of downloaded.
+ */
+export async function readBodyWithLimit(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number
+): Promise<ArrayBuffer> {
+  if (!body) throw new UnsafeImageUrlError("empty");
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new UnsafeImageUrlError("too-large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes.buffer;
+}
+
 /** Connect only to the address that passed validation, never a fresh lookup. */
 function pinnedDispatcher(pinned: PinnedImageUrl): Agent {
   return new Agent({
@@ -186,10 +226,11 @@ export async function fetchImageSafely(
         await response.body?.cancel();
         throw new UnsafeImageUrlError("too-large");
       }
-      const bytes = await response.arrayBuffer();
-      if (bytes.byteLength > MAX_BYTES) {
-        throw new UnsafeImageUrlError("too-large");
-      }
+      // The declared length is only a fast reject; the stream enforces the cap.
+      const bytes = await readBodyWithLimit(
+        response.body as ReadableStream<Uint8Array> | null,
+        MAX_BYTES
+      );
       return { bytes, contentType, finalUrl: current.url.toString() };
     } finally {
       await dispatcher.close();

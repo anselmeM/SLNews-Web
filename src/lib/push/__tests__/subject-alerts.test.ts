@@ -2,13 +2,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMany = vi.fn();
 const digestRunCreate = vi.fn();
+const digestRunFindUnique = vi.fn();
+const digestRunUpdateMany = vi.fn();
+const digestRunUpdate = vi.fn();
+const digestRunDeleteMany = vi.fn();
 const mobileDeviceFindMany = vi.fn();
 const sendNativePush = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   db: {
     article: { findMany: (...args: unknown[]) => findMany(...args) },
-    digestRun: { create: (...args: unknown[]) => digestRunCreate(...args) },
+    digestRun: {
+      create: (...args: unknown[]) => digestRunCreate(...args),
+      findUnique: (...args: unknown[]) => digestRunFindUnique(...args),
+      updateMany: (...args: unknown[]) => digestRunUpdateMany(...args),
+      update: (...args: unknown[]) => digestRunUpdate(...args),
+      deleteMany: (...args: unknown[]) => digestRunDeleteMany(...args),
+    },
     mobileDevice: {
       findMany: (...args: unknown[]) => mobileDeviceFindMany(...args),
     },
@@ -171,6 +181,14 @@ describe("broadcastSubjectDigest", () => {
     findMany.mockReset();
     digestRunCreate.mockReset();
     digestRunCreate.mockResolvedValue({});
+    digestRunFindUnique.mockReset();
+    digestRunFindUnique.mockResolvedValue(null);
+    digestRunUpdateMany.mockReset();
+    digestRunUpdateMany.mockResolvedValue({ count: 0 });
+    digestRunUpdate.mockReset();
+    digestRunUpdate.mockResolvedValue({});
+    digestRunDeleteMany.mockReset();
+    digestRunDeleteMany.mockResolvedValue({ count: 1 });
     mobileDeviceFindMany.mockReset();
     mobileDeviceFindMany.mockResolvedValue([]);
     sendNativePush.mockReset();
@@ -271,7 +289,15 @@ describe("broadcastSubjectDigest", () => {
       skippedCadence: 1,
     });
     expect(digestRunCreate).toHaveBeenCalledWith({
-      data: { day: "2026-11-17", topics: 2 },
+      data: {
+        day: "2026-11-17",
+        status: "pending",
+        claimedAt: expect.any(Date),
+      },
+    });
+    expect(digestRunUpdate).toHaveBeenCalledWith({
+      where: { day: "2026-11-17" },
+      data: { status: "done", topics: 2 },
     });
   });
 
@@ -303,6 +329,11 @@ describe("broadcastSubjectDigest", () => {
     digestRunCreate.mockRejectedValue(
       Object.assign(new Error("Unique constraint failed"), { code: "P2002" })
     );
+    digestRunFindUnique.mockResolvedValue({
+      day: "2026-11-17",
+      status: "done",
+      claimedAt: new Date("2026-11-17T06:30:00Z"),
+    });
 
     const result = await broadcastSubjectDigest(
       new Date("2026-11-17T06:30:00Z")
@@ -310,6 +341,40 @@ describe("broadcastSubjectDigest", () => {
 
     expect(sendNativePush).not.toHaveBeenCalled();
     expect(result).toMatchObject({ topics: [], skipped: "already-ran" });
+  });
+
+  it("does not send while another run holds the claim", async () => {
+    findMany.mockResolvedValue(politicsStories());
+    digestRunCreate.mockRejectedValue(
+      Object.assign(new Error("Unique constraint failed"), { code: "P2002" })
+    );
+    digestRunFindUnique.mockResolvedValue({
+      day: "2026-11-17",
+      status: "pending",
+      claimedAt: new Date("2026-11-17T06:31:00Z"),
+    });
+
+    const result = await broadcastSubjectDigest(
+      new Date("2026-11-17T06:32:00Z")
+    );
+
+    expect(sendNativePush).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ skipped: "in-progress" });
+  });
+
+  it("releases the claim when every delivery failed so the day can retry", async () => {
+    findMany.mockResolvedValue(politicsStories());
+    mobileDeviceFindMany.mockResolvedValue([
+      device("reader-1", ["topic:politics"]),
+    ]);
+    sendNativePush.mockResolvedValue({ sent: 0, failed: 1, invalid: 0 });
+
+    await broadcastSubjectDigest(new Date("2026-11-17T06:30:00Z"));
+
+    expect(digestRunDeleteMany).toHaveBeenCalledWith({
+      where: { day: "2026-11-17", status: "pending" },
+    });
+    expect(digestRunUpdate).not.toHaveBeenCalled();
   });
 
   it("reports a below-threshold run without pushing", async () => {

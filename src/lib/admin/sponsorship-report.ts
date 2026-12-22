@@ -2,6 +2,21 @@ import { db } from "@/lib/db";
 
 const DAY_MS = 86_400_000;
 
+/** Campaigns fetched per page; the report follows the cursor until exhausted. */
+const REPORT_PAGE_SIZE = 100;
+
+type ReportRow = {
+  id: string;
+  placement: string;
+  adCategory: string | null;
+  advertiser: string;
+  headline: string;
+  active: boolean;
+  startsAt: Date;
+  endsAt: Date | null;
+  dailyMetrics: Array<{ day: Date; impressions: number; taps: number }>;
+};
+
 export type ReportItem = {
   id: string;
   placement: string;
@@ -58,26 +73,38 @@ export async function loadSponsorshipReport(
   // Daily metrics are inclusive of the `to` day; the event range below must use
   // the same convention with an exclusive upper bound.
   const endExclusive = new Date(to.getTime() + DAY_MS);
-  const rows = await db.sponsorship.findMany({
-    where: { createdAt: { lte: to } },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-    select: {
-      id: true,
-      placement: true,
-      adCategory: true,
-      advertiser: true,
-      headline: true,
-      active: true,
-      startsAt: true,
-      endsAt: true,
-      dailyMetrics: {
-        where: { day: { gte: from, lte: to } },
-        orderBy: { day: "asc" },
-        select: { day: true, impressions: true, taps: true },
+
+  // Page through every campaign: `take: 100` used to silently drop the rest of
+  // a busy advertiser's history from the report.
+  const rows: ReportRow[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await db.sponsorship.findMany({
+      where: { createdAt: { lt: endExclusive } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: REPORT_PAGE_SIZE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        placement: true,
+        adCategory: true,
+        advertiser: true,
+        headline: true,
+        active: true,
+        startsAt: true,
+        endsAt: true,
+        dailyMetrics: {
+          where: { day: { gte: from, lte: to } },
+          orderBy: { day: "asc" },
+          select: { day: true, impressions: true, taps: true },
+        },
       },
-    },
-  });
+    });
+    rows.push(...(page as ReportRow[]));
+    if (page.length < REPORT_PAGE_SIZE) break;
+    cursor = page[page.length - 1]?.id;
+    if (!cursor) break;
+  }
 
   // Unique reach per campaign in the same range. Counted in SQL so a report over
   // a busy month does not pull one row per event into the function.

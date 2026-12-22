@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROHIBITED_AD_CATEGORIES } from "./sponsorship-policy";
 import {
   SPONSORSHIP_PLACEMENTS,
   SPONSORSHIP_SLOT_CAPACITY,
+  isApprovedCreativeUrl,
   isPlacement,
   parseSponsorshipInput,
 } from "./sponsorship-validation";
@@ -93,5 +94,58 @@ describe("sponsorship placements and slots", () => {
     });
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.errors.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("creative URL allow-list", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects an arbitrary https host", () => {
+    expect(isApprovedCreativeUrl("https://evil.example/x.jpg")).toBe(false);
+  });
+
+  it("rejects the creative proxy path on a foreign host", () => {
+    expect(
+      isApprovedCreativeUrl(
+        "https://evil.example/api/mobile/v1/creative?path=sponsorships/x.jpg"
+      )
+    ).toBe(false);
+  });
+
+  it("accepts the creative proxy on our own origin only", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://slnews.sl");
+    expect(
+      isApprovedCreativeUrl(
+        "https://slnews.sl/api/mobile/v1/creative?path=sponsorships/x.jpg"
+      )
+    ).toBe(true);
+    expect(
+      isApprovedCreativeUrl(
+        "https://slnews.sl/api/mobile/v1/creative?path=secrets/x.jpg"
+      )
+    ).toBe(false);
+  });
+
+  it("pins Blob URLs to our store when its id is configured", () => {
+    expect(
+      isApprovedCreativeUrl(
+        "https://other-store.public.blob.vercel-storage.com/x.jpg"
+      )
+    ).toBe(true);
+
+    vi.stubEnv("BLOB_STORE_ID", "our-store");
+
+    expect(
+      isApprovedCreativeUrl(
+        "https://other-store.public.blob.vercel-storage.com/x.jpg"
+      )
+    ).toBe(false);
+    expect(
+      isApprovedCreativeUrl(
+        "https://our-store.public.blob.vercel-storage.com/x.jpg"
+      )
+    ).toBe(true);
   });
 });

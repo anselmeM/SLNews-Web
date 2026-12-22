@@ -31,6 +31,11 @@ describe("GET /api/health/digest", () => {
         at: "2026-11-19T06:31:12.000Z",
       },
     });
+    // The morning briefing shares the table; a pending claim has not sent.
+    expect(db.digestRun.findFirst).toHaveBeenCalledWith({
+      where: { status: "done", day: { not: { startsWith: "briefing:" } } },
+      orderBy: { createdAt: "desc" },
+    });
   });
 
   it("returns null when no digest has ever claimed a day", async () => {

@@ -16,6 +16,7 @@
  * the old session/JWT can no longer authenticate.
  */
 import { createHash } from "node:crypto";
+import bcrypt from "bcryptjs";
 import type { NextResponse } from "next/server";
 import { noStoreJson as json } from "@/lib/api/responses";
 import { db } from "@/lib/db";
@@ -26,6 +27,41 @@ import { checkDbRateLimit, getClientIp } from "@/lib/rate-limiter";
 const WHERE = "api/mobile/v1/account";
 
 const RATE_LIMIT = { maxRequests: 5, windowMs: 60_000 };
+
+/** The desk account that keeps bylines when an author deletes their account. */
+const SYSTEM_AUTHOR_EMAIL = "news-bot@slnews.local";
+
+/**
+ * Author for articles whose writer is being deleted.
+ *
+ * `Article.authorId` is a required relation, so without a successor the user
+ * delete is refused and an author can never leave. The desk account is the
+ * same system identity ingestion already uses.
+ */
+async function systemAuthorId(): Promise<string> {
+  const existing = await db.user.findFirst({
+    where: { email: SYSTEM_AUTHOR_EMAIL },
+  });
+  if (existing) return existing.id;
+  try {
+    const created = await db.user.create({
+      data: {
+        email: SYSTEM_AUTHOR_EMAIL,
+        name: "News Bot",
+        role: "WRITER",
+        password: await bcrypt.hash(crypto.randomUUID(), 10),
+      },
+    });
+    return created.id;
+  } catch (error) {
+    // A concurrent deletion may have created it first; the unique email wins.
+    const raced = await db.user.findFirst({
+      where: { email: SYSTEM_AUTHOR_EMAIL },
+    });
+    if (raced) return raced.id;
+    throw error;
+  }
+}
 
 /**
  * The rate-limit bucket identity passed to `checkDbRateLimit`.
@@ -76,11 +112,20 @@ export async function DELETE(request: Request): Promise<NextResponse> {
   try {
     // Explicit child deletes keep this independent of cascade behaviour, and make the
     // intent reviewable: these are exactly the rows the policy says are deleted.
+    // PushSubscription has no FK to User, so it must be deleted explicitly.
+    const successorAuthorId = await systemAuthorId();
     await db.$transaction([
       db.mobileBookmark.deleteMany({ where: { userId } }),
       db.mobileReaction.deleteMany({ where: { userId } }),
       db.mobileFollow.deleteMany({ where: { userId } }),
       db.mobileDevice.deleteMany({ where: { userId } }),
+      db.pushSubscription.deleteMany({ where: { userId } }),
+      // A byline is a required relation: hand the articles to the desk first,
+      // so an author account is deletable and no article loses its author.
+      db.article.updateMany({
+        where: { authorId: userId },
+        data: { authorId: successorAuthorId },
+      }),
       db.user.deleteMany({ where: { id: userId } }),
       db.betterAuthUser.deleteMany({ where: { id: authUserId } }),
     ]);

@@ -1,6 +1,5 @@
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/db";
-import { processPriceAlerts } from "@/lib/price-alert-service";
 
 export interface CommodityBaseline {
   commodity: string;
@@ -194,8 +193,10 @@ export const SIERRA_LEONE_MARKET_COMMODITIES: CommodityBaseline[] = [
 ];
 
 /**
- * Synchronizes and updates market commodity prices across all regional hubs in Sierra Leone.
- * Refreshes timestamps, trends, and triggers price alerts for registered users.
+ * Synchronizes and updates market commodity prices across all regional hubs in
+ * Sierra Leone. Refreshes timestamps and trends for values that actually
+ * changed; price alerts are processed once by the caller after this finishes
+ * (running them here too would notify twice, and before the prices land).
  */
 export async function syncMarketPrices(): Promise<{
   success: boolean;
@@ -206,6 +207,26 @@ export async function syncMarketPrices(): Promise<{
     let count = 0;
 
     for (const item of SIERRA_LEONE_MARKET_COMMODITIES) {
+      const existing = await db.marketPrice.findUnique({
+        where: {
+          commodity_market: {
+            commodity: item.commodity,
+            market: item.market,
+          },
+        },
+      });
+      // `updatedAt` is the price-alert clock. Rewriting the same values every
+      // run would make every tracked alert look "changed" and notify daily.
+      // `price` is deliberately not written here: approved reader reports own it.
+      if (
+        existing &&
+        existing.trend === item.trend &&
+        existing.trendPct === item.trendPct &&
+        existing.trendPeriod === item.trendPeriod
+      ) {
+        count++;
+        continue;
+      }
       await db.marketPrice.upsert({
         where: {
           commodity_market: {
@@ -233,13 +254,6 @@ export async function syncMarketPrices(): Promise<{
 
     // Invalidate cached market data so frontend reflects latest timestamps immediately
     invalidate("market:");
-
-    // Run price alert checks in the background
-    try {
-      await processPriceAlerts();
-    } catch {
-      // Non-critical alert processing error
-    }
 
     return { success: true, count };
   } catch (err) {

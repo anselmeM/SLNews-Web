@@ -211,6 +211,50 @@ describe("sendNativePush", () => {
     });
   });
 
+  it("keeps every token when a 404 is a project or path error", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        jsonResponse({ access_token: "ya29.token", expires_in: 3600 })
+      )
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 404,
+              status: "NOT_FOUND",
+              message: "Requested entity was not found.",
+            },
+          }),
+          { status: 404 }
+        )
+      );
+    const deleted: string[] = [];
+    const db = dbWith(["token-a", "token-b"], deleted);
+
+    const result = await sendNativePush(message, { db });
+
+    expect(result).toEqual({ sent: 0, failed: 2, invalid: 0 });
+    expect(deleted).toEqual([]);
+    expect(db.mobileDevice.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("prunes the legacy registration-token-not-registered error", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        jsonResponse({ access_token: "ya29.token", expires_in: 3600 })
+      )
+      .mockResolvedValueOnce(
+        new Response("registration-token-not-registered", { status: 404 })
+      );
+    const deleted: string[] = [];
+    const db = dbWith(["gone-token"], deleted);
+
+    const result = await sendNativePush(message, { db });
+
+    expect(result).toEqual({ sent: 0, failed: 1, invalid: 1 });
+    expect(deleted).toEqual(["gone-token"]);
+  });
+
   it("reports failures without throwing when the token exchange fails", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       new Response("nope", { status: 500 })

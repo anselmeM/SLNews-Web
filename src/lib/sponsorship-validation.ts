@@ -133,12 +133,21 @@ export function isApprovedCreativeUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:") return false;
-    if (url.hostname.endsWith(".public.blob.vercel-storage.com")) return true;
-    if (
-      url.pathname === "/api/mobile/v1/creative" &&
-      (url.searchParams.get("path") ?? "").startsWith("sponsorships/")
-    ) {
-      return true;
+    if (url.username || url.password) return false;
+    if (url.pathname === "/api/mobile/v1/creative") {
+      // The proxy path alone proves nothing: require our own origin, and only
+      // for paths the upload flow creates.
+      if (!ownCreativeHosts().includes(url.hostname.toLowerCase())) return false;
+      return (url.searchParams.get("path") ?? "").startsWith("sponsorships/");
+    }
+    if (url.hostname.endsWith(".public.blob.vercel-storage.com")) {
+      // Any Vercel Blob store resolves to this suffix. Pin to ours when its id
+      // is configured, so a pasted URL cannot point at someone else's store.
+      const storeId = process.env.BLOB_STORE_ID?.trim();
+      return storeId
+        ? url.hostname.toLowerCase() ===
+            `${storeId.toLowerCase()}.public.blob.vercel-storage.com`
+        : true;
     }
     const configured = (process.env.CREATIVE_ALLOWED_HOSTS ?? "")
       .split(",")
@@ -148,6 +157,24 @@ export function isApprovedCreativeUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Hosts that may serve our own creative proxy. */
+function ownCreativeHosts(): string[] {
+  const hosts = new Set<string>(["sl-news.vercel.app"]);
+  for (const raw of [process.env.NEXT_PUBLIC_SITE_URL, process.env.VERCEL_URL]) {
+    const value = raw?.trim();
+    if (!value) continue;
+    try {
+      hosts.add(
+        new URL(value.includes("://") ? value : `https://${value}`).hostname
+          .toLowerCase()
+      );
+    } catch {
+      // A malformed env host adds nothing.
+    }
+  }
+  return [...hosts];
 }
 
 function validHttpUrl(raw: string): boolean {

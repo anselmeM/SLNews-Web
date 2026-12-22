@@ -252,15 +252,24 @@ model ArticleReaction {
   @@index([articleId])
 }
 
-/// One follow digest per UTC day.
+/// One claimed digest slot.
 ///
 /// The cron endpoint is at-least-once: Vercel retries, and an operator can
-/// trigger it manually. `day` (YYYY-MM-DD) is the primary key, so the insert
-/// itself is the claim — a second run that finds something to send hits the
-/// unique constraint and reports `already-ran` instead of pushing twice.
+/// trigger it manually. `day` is the primary key, so the insert itself is the
+/// claim - a second run cannot send in parallel. `day` is `YYYY-MM-DD` for the
+/// follow digest and `briefing:YYYY-MM-DD` for the morning briefing, so the two
+/// digests never block each other.
+///
+/// A claim is `pending` while the run delivers and `done` once it finished; a
+/// later run reports `already-ran` for `done` and takes over a `pending` claim
+/// that is older than the claim timeout (a crashed run must not silence the
+/// digest for the rest of the day). A run that delivered nothing releases its
+/// claim so it can be retried.
 model DigestRun {
   day       String   @id
   topics    Int      @default(0)
+  status    String   @default("done")
+  claimedAt DateTime @default(now())
   createdAt DateTime @default(now())
 }
 
