@@ -9,9 +9,21 @@ function adminKey(): string {
   return process.env.PUSH_ADMIN_KEY ?? process.env.SPONSORSHIP_ADMIN_KEY ?? "";
 }
 
+/**
+ * Normalises an admin-supplied segment to the topic suffix. The namespace is
+ * added once below, so a fully-qualified topic is accepted without doubling it;
+ * the old `slnews_` prefix is also stripped so existing bookmarks still resolve
+ * to the current topic.
+ */
+function segmentName(segment: string): string {
+  return segment
+    .trim()
+    .replace(/^(?:salonedaily_|slnews_)/, "")
+    .replace(/[^A-Za-z0-9_.~%-]/g, "_");
+}
+
 function topicFor(segment: string): string {
-  const cleaned = segment.trim().replace(/^slnews_/, "");
-  return `slnews_${cleaned.replace(/[^A-Za-z0-9_.~%-]/g, "_")}`;
+  return `salonedaily_${segmentName(segment)}`;
 }
 
 export async function GET(request: Request) {
@@ -26,7 +38,7 @@ export async function GET(request: Request) {
       "team_lal",
       "league_nba",
     ],
-    note: "Topic names are derived from follow ids: slnews_topic_politics, slnews_team_lal.",
+    note: "Topic names are derived from follow ids: salonedaily_topic_politics, salonedaily_team_lal.",
   });
 }
 
@@ -64,7 +76,7 @@ export async function POST(request: Request) {
     title,
     body,
     url: "/for_you",
-    category: segment.replace(/^slnews_/, ""),
+    category: segmentName(segment),
   });
   return NextResponse.json({ preview, sent: result.ok, result });
 }

@@ -2,7 +2,8 @@
  * FCM topic names for follow-scoped alerts.
  *
  * The Flutter app subscribes one topic per followed entity
- * (`slnews_topic_politics`, `slnews_team_lal`, `slnews_publisher_awoko`) plus
+ * (`salonedaily_topic_politics`, `salonedaily_team_lal`,
+ * `salonedaily_publisher_awoko`) plus
  * the breaking broadcast, in `lib/core/push/push_segments.dart`. These two
  * functions are the server half of that contract: **changing the format here
  * without changing the app silently stops alert delivery**, so the shape is
@@ -10,10 +11,13 @@
  */
 
 /** Broadcast topic every reader who enabled breaking news subscribes to. */
-export const BREAKING_TOPIC = "slnews_breaking";
+export const BREAKING_TOPIC = "salonedaily_breaking";
+
+/** Namespace shared by every FCM topic the app subscribes to. */
+export const TOPIC_PREFIX = "salonedaily_";
 
 /**
- * Topic name for a follow id (`publisher:awoko` -> `slnews_publisher_awoko`).
+ * Topic name for a follow id (`publisher:awoko` -> `salonedaily_publisher_awoko`).
  *
  * FCM topics accept only `[a-zA-Z0-9-_.~%]`, so `:` and anything else outside
  * that set become `_` — the same normalisation the app applies before
@@ -24,7 +28,7 @@ export function topicForTarget(target: string): string {
     .trim()
     .replace(/:/g, "_")
     .replace(/[^A-Za-z0-9_.~%-]/g, "_");
-  return `slnews_${cleaned}`;
+  return `${TOPIC_PREFIX}${cleaned}`;
 }
 
 /**

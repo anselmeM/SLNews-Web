@@ -10,26 +10,26 @@ import {
 
 /**
  * These names are a contract with the Flutter app's `push_segments.dart`:
- * the app subscribes `slnews_<follow id>` with `:` normalised to `_`. If a
+ * the app subscribes `salonedaily_<follow id>` with `:` normalised to `_`. If a
  * future edit changes the format on either side, alerts stop arriving with no
  * error anywhere — hence the literal expectations below.
  */
 describe("topicForTarget", () => {
   it("mirrors the app's topic names for every follow kind", () => {
-    expect(topicForTarget("topic:politics")).toBe("slnews_topic_politics");
-    expect(topicForTarget("team:lal")).toBe("slnews_team_lal");
-    expect(topicForTarget("league:nba")).toBe("slnews_league_nba");
-    expect(topicForTarget("publisher:awoko")).toBe("slnews_publisher_awoko");
+    expect(topicForTarget("topic:politics")).toBe("salonedaily_topic_politics");
+    expect(topicForTarget("team:lal")).toBe("salonedaily_team_lal");
+    expect(topicForTarget("league:nba")).toBe("salonedaily_league_nba");
+    expect(topicForTarget("publisher:awoko")).toBe("salonedaily_publisher_awoko");
     expect(topicForTarget("breaking")).toBe(BREAKING_TOPIC);
-    expect(BREAKING_TOPIC).toBe("slnews_breaking");
+    expect(BREAKING_TOPIC).toBe("salonedaily_breaking");
   });
 
   it("replaces characters FCM does not allow", () => {
     expect(topicForTarget("topic:cars and vehicles")).toBe(
-      "slnews_topic_cars_and_vehicles"
+      "salonedaily_topic_cars_and_vehicles"
     );
-    expect(topicForTarget("publisher:kallon's")).toBe("slnews_publisher_kallon_s");
-    expect(topicForTarget("  team:lal  ")).toBe("slnews_team_lal");
+    expect(topicForTarget("publisher:kallon's")).toBe("salonedaily_publisher_kallon_s");
+    expect(topicForTarget("  team:lal  ")).toBe("salonedaily_team_lal");
   });
 });
 
