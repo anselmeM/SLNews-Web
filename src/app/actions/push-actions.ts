@@ -10,6 +10,7 @@ import {
   sendTopicPush,
   type NativeSendResult,
 } from "@/lib/push/fcm";
+import { isWithinQuietHours } from "@/lib/push/quiet-hours";
 import { topicForTarget } from "@/lib/push/topics";
 import { requireStaffOrCron } from "@/lib/server-action-auth";
 
@@ -34,7 +35,11 @@ export interface PushNotificationOptions {
   badge?: string;
   actions?: Array<{ action: string; title: string }>;
   data?: Record<string, unknown>;
-  /** In-app inbox badge: "breaking" | "market" | "briefing" | "announcement". */
+  /**
+   * In-app inbox badge: "breaking" | "market" | "briefing" | "announcement".
+   * When user ids are supplied, every category except "breaking" is subject to
+   * the reader's quiet hours.
+   */
   category?: string;
   /** Overrides the generated id. Only needed for re-sending a known alert. */
   id?: string;
@@ -51,6 +56,60 @@ export interface PushResult {
 }
 
 /**
+ * Narrows account-scoped recipients to readers whose saved local time is
+ * outside their quiet-hours window. Returns null when every addressed reader is
+ * quiet, so the caller can stop before touching either delivery channel.
+ *
+ * Breaking news is always exempt. Broadcasts (no user ids) pass through
+ * unchanged because there is no reader preference to evaluate. Only the
+ * addressed users are queried, and the caller's options are never mutated.
+ */
+async function recipientsOutsideQuietHours(
+  opts: PushNotificationOptions,
+  now: Date
+): Promise<{ userId?: string; userIds?: string[] } | null> {
+  const ids =
+    opts.userIds && opts.userIds.length > 0
+      ? Array.from(new Set(opts.userIds))
+      : opts.userId
+        ? [opts.userId]
+        : [];
+  if (ids.length === 0 || opts.category === "breaking") {
+    return { userId: opts.userId, userIds: opts.userIds };
+  }
+
+  const users = await db.user.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      quietHoursStart: true,
+      quietHoursEnd: true,
+      timezoneOffsetMinutes: true,
+    },
+  });
+  const quiet = new Set(
+    users
+      .filter((user) =>
+        isWithinQuietHours(
+          now,
+          user.timezoneOffsetMinutes,
+          user.quietHoursStart,
+          user.quietHoursEnd
+        )
+      )
+      .map((user) => user.id)
+  );
+  if (quiet.size === 0) {
+    return { userId: opts.userId, userIds: opts.userIds };
+  }
+  const allowed = ids.filter((id) => !quiet.has(id));
+  if (allowed.length === 0) return null;
+  return opts.userIds && opts.userIds.length > 0
+    ? { userId: opts.userId, userIds: allowed }
+    : { userId: allowed[0], userIds: opts.userIds };
+}
+
+/**
  * Sends one alert to every channel that can receive it.
  *
  * Two delivery channels exist because two kinds of client do: browsers register a
@@ -62,6 +121,10 @@ export interface PushResult {
  * A missing credential for one channel disables that channel only: an operator who
  * has configured Firebase but not VAPID (or vice versa) still reaches the devices
  * they can, and is told which channel was skipped.
+ *
+ * Reader quiet hours are enforced here for every non-breaking push addressed to
+ * user ids, so callers cannot skip them by accident. Breaking broadcasts and
+ * broadcasts with no user ids are exempt.
  */
 export async function sendPushNotifications(
   title: string,
@@ -72,6 +135,13 @@ export async function sendPushNotifications(
   // Staff actions and the scheduler deliver alerts; an anonymous client that
   // knows this action id must not be able to fan a push out.
   await requireStaffOrCron();
+
+  // Reader quiet hours apply to every non-breaking, account-scoped alert here
+  // (briefings, price alerts and anything added later), so individual services
+  // cannot forget them. Breaking news stays an unconditional broadcast.
+  const recipients = await recipientsOutsideQuietHours(opts, new Date());
+  if (!recipients) return { sent: 0 };
+
   const vapidPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const vapidPrivate = process.env.VAPID_PRIVATE_KEY;
   const contactEmail =
@@ -110,10 +180,10 @@ export async function sendPushNotifications(
     );
 
     let where: Prisma.PushSubscriptionWhereInput | undefined;
-    if (opts.userIds && opts.userIds.length > 0) {
-      where = { userId: { in: opts.userIds } };
-    } else if (opts.userId) {
-      where = { userId: opts.userId };
+    if (recipients.userIds && recipients.userIds.length > 0) {
+      where = { userId: { in: recipients.userIds } };
+    } else if (recipients.userId) {
+      where = { userId: recipients.userId };
     }
 
     const subscriptions = await db.pushSubscription.findMany({
@@ -155,7 +225,7 @@ export async function sendPushNotifications(
   // Phones: the same alert, through Firebase. Inert without a service account.
   //
   // A targeted alert goes out on FCM **topics** rather than the device fan-out:
-  // the app subscribes `slnews_<follow id>` per follow, so one send reaches
+  // the app subscribes `salonedaily_<follow id>` per follow, so one send reaches
   // exactly the readers who follow that subject, without the server having to
   // know who they are. Account-scoped alerts (price alerts, briefing) still fan
   // out to the user's devices because they are not subject-based.
@@ -181,8 +251,8 @@ export async function sendPushNotifications(
       }
     } else {
       native = await sendNativePush(message, {
-        userId: opts.userId,
-        userIds: opts.userIds,
+        userId: recipients.userId,
+        userIds: recipients.userIds,
       });
     }
   }
